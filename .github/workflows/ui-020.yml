@@ -51,7 +51,7 @@ jobs:
           import json,struct,pathlib
           base=pathlib.Path("dion-source/Ford3D/ford")
           manifest=json.loads((base/"dion_manifest.json").read_text())
-          assert len(manifest["replaced"])==22,manifest
+          assert len(manifest["replaced"])==23,manifest
           assert len(manifest["materials"])==11
           for name in ("city","ford"):
               b=(base/"models"/(name+".glb")).read_bytes()
