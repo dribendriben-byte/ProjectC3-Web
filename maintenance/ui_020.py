@@ -84,7 +84,7 @@ func apply_bar_layout()->void:
 		feed.get_parent().position=Vector2(144,458+extra.y)
 		feed.get_parent().size=Vector2(465,34)
 		feed.size=Vector2(441,34)
-		target_name.get_parent().position=Vector2(704+extra.x,249)
+		target_name.get_parent().position=Vector2(704+extra.x,225)
 		gateway.position=Vector2(300+extra.x*.5,372+extra.y)
 		trainer_button.position=Vector2(300+extra.x*.5,315+extra.y)
 	else:
@@ -524,7 +524,7 @@ s=s.replace(anchor,'''  // C3 0.20 interface: existing session and save handlers
   const yesno=[[false,"Выкл"],[true,"Вкл"]];
   function renderSettings(){by("c3-ui-content").replaceChildren();for(const b of settings.querySelectorAll("[data-ui-tab]"))b.classList.toggle("selected",b.dataset.uiTab===activeSettings);
     if(activeSettings==="audio"){slider("Общая громкость","master",0,100);slider("Музыка","music",0,100);slider("Эффекты","effects",0,100);by("c3-ui-note").textContent="Общий выключатель звука остаётся в игровом меню.";}
-    else if(activeSettings==="panel"){choices("Управление","layout",[["mobile","Телефон"],["desktop","Компьютер"]]);by("c3-ui-note").textContent="Те же десять ячеек и назначения. На ПК: 1–0, пробел — атака. На телефоне: сенсорные ячейки справа.";}
+    else if(activeSettings==="panel"){choices("Управление","layout",[["mobile","Телефон"],["desktop","Компьютер"]]);by("c3-ui-note").textContent="Те же десять ячеек и назначения. На ПК: 1–0, пробел — атака. На телефоне: круговые ячейки справа, кнопка 1/2 переключает страницы.";}
     else{slider("Яркость","brightness",65,140);choices("Качество","quality",triples("Низкое","Среднее","Высокое"));choices("Разрешение 3D","resolution",triples("60%","85%","100%"));choices("Тени","shadows",triples("Нет","Близко","Далеко"));choices("Прорисовка","distance",triples("65 м","100 м","150 м"));choices("Трава и мелкие детали","grass",triples("Нет","Рядом","Везде"));choices("Имена мобов","names",[[0,"Все"],[1,"Только цель"]]);choices("FPS","fps",triples("30","60","Без лимита"));choices("Сглаживание","aa",yesno);choices("Цвет и контраст","color",yesno);choices("Показывать FPS","showFps",yesno);const test=document.createElement("button");test.type="button";test.textContent="Тест производительности · 20 сек.";test.onclick=()=>{if(!command)return;hideMenu();command("benchmark");};by("c3-ui-content").append(test);by("c3-ui-note").textContent="Параметры меняются сразу; поддержка эффектов зависит от браузера и графического драйвера.";}
   }
   function openSettings(tab){activeSettings=tab;home.hidden=true;settings.hidden=false;renderSettings();}
