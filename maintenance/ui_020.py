@@ -12,7 +12,7 @@ def edit(path,pairs):
 
 # Shared 10 slots, different geometry. The book always uses its own fixed ten-slot assignment row.
 edit("field/hud.gd",[
-('var playing := false','var playing := false\nvar mobile_bar:=false'),
+('var playing := false','var playing := false\nvar mobile_bar:=false\nvar mobile_page:=0\nvar mobile_page_button:Button'),
 ('s.bg_color = color','''s.bg_color = color
 	s.set_border_width_all(1)
 	s.border_color=Color("#9c8254")'''),
@@ -36,30 +36,103 @@ func set_mobile_bar(value:bool)->void:
 
 func apply_bar_layout()->void:
 	var extra:Vector2=(ui.size-Vector2(960,540)).max(Vector2.ZERO)
+	# Landscape mobile controls: a fan of seven circular actions around attack.
+	var centers:Array[Vector2]=[Vector2(765,330),Vector2(842,310),Vector2(916,310),Vector2(705,391),Vector2(665,454),Vector2(735,464),Vector2(807,490)]
+	if mobile_page_button==null:
+		mobile_page_button=button("1")
+		place(ui,mobile_page_button,Rect2(623,494,44,44))
+		ui.move_child(mobile_page_button,desks.get_index())
+		mobile_page_button.pressed.connect(func():
+			cancel_bar_drag()
+			mobile_page=1-mobile_page
+			apply_bar_layout())
 	for i in slots.size():
+		var key:SkillButton=slots[i]
+		key.circular=mobile_bar
 		if mobile_bar:
-			slots[i].position=Vector2(605+(i%5)*60,335+floori(i/5.0)*60)+extra
-			slots[i].size=Vector2(56,56)
+			var first:=0 if mobile_page==0 else 7
+			var count:=7 if mobile_page==0 else 3
+			key.visible=i>=first and i<first+count
+			if key.visible:
+				key.position=centers[i-first]-Vector2(28,28)+extra
+				key.size=Vector2(56,56)
 		else:
-			slots[i].position=SkillButton.bar_rect(i).position+Vector2(extra.x*.5,extra.y)
-			slots[i].size=SkillButton.bar_rect(i).size
+			key.show()
+			key.position=SkillButton.bar_rect(i).position+Vector2(extra.x*.5,extra.y)
+			key.size=SkillButton.bar_rect(i).size
+		key.queue_redraw()
 	stick.visible=mobile_bar
 	if not mobile_bar:stick.reset()
+	mobile_page_button.visible=mobile_bar
+	mobile_page_button.text=str(mobile_page+1)+"/2"
+	mobile_page_button.position=Vector2(623,494)+extra
+	mobile_page_button.size=Vector2(44,44)
+	for control in [autoattack,pickup_button,target_button,mobile_page_button]:
+		var radius:=48 if mobile_bar else 10
+		var base:=Color("#643b2b") if mobile_bar and control==autoattack else Color("#211d17ed")
+		control.add_theme_stylebox_override("normal",style(base,radius))
+		control.add_theme_stylebox_override("hover",style(Color("#50422c"),radius))
+		control.add_theme_stylebox_override("pressed",style(Color("#79613c"),radius))
 	if mobile_bar:
-		autoattack.position=Vector2(866,462)+extra
-		pickup_button.position=Vector2(804,468)+extra
-		target_button.position=Vector2(866+extra.x,205)
-		feed.get_parent().position=Vector2(145+extra.x*.5,458+extra.y)
-		target_name.get_parent().position=Vector2(704+extra.x,275)
+		autoattack.position=Vector2(860,435)+extra
+		autoattack.size=Vector2(84,84)
+		pickup_button.position=Vector2(872,354)+extra
+		pickup_button.size=Vector2(56,56)
+		target_button.position=Vector2(792,374)+extra
+		target_button.size=Vector2(56,56)
+		feed.get_parent().position=Vector2(144,458+extra.y)
+		feed.get_parent().size=Vector2(465,34)
+		feed.size=Vector2(441,34)
+		target_name.get_parent().position=Vector2(704+extra.x,249)
 		gateway.position=Vector2(300+extra.x*.5,372+extra.y)
 		trainer_button.position=Vector2(300+extra.x*.5,315+extra.y)
 	else:
+		autoattack.position=Vector2(866,462)+extra
+		autoattack.size=Vector2(76,66)
+		pickup_button.position=Vector2(804,468)+extra
+		pickup_button.size=Vector2(54,54)
+		target_button.position=Vector2(866+extra.x,205)
+		target_button.size=Vector2(54,54)
 		feed.get_parent().position=Vector2(144+extra.x*.5,421+extra.y)
+		feed.get_parent().size=Vector2(548,34)
+		feed.size=Vector2(525,34)
 		target_name.get_parent().position=Vector2(704+extra.x,419+extra.y)'''),
 ])
 edit("field/skill_button.gd",[
 ('Color("#142522f2")','Color("#211c16f2")'),
 ('const EDGE=Color("#a79569")','const EDGE=Color("#ae905c")'),
+('var key_number:=1','var circular:=false\nvar key_number:=1'),
+('func _draw() -> void:\n\tpaint(self,','''func _draw() -> void:
+	if circular:
+		draw_mobile()
+		return
+	paint(self,'''),
+])
+# Circular painting is only for the live mobile slots. Spellbook and PC use old paint().
+p=root/"field/skill_button.gd"
+p.write_text(p.read_text(encoding="utf-8")+'''
+func draw_mobile()->void:
+	var c:=size*.5
+	var radius:=minf(size.x,size.y)*.5-1
+	var highlight:=armed or is_pressed() or is_hovered()
+	draw_circle(c,radius,Color("#211d17ed"),true,-1,true)
+	draw_arc(c,radius-1,0,TAU,64,GOLD if highlight else EDGE,2 if highlight else 1,true)
+	if not entry.is_empty():
+		var image_size:=Vector2.ONE*(radius*1.22)
+		var image_rect:=Rect2(c-image_size*.5-Vector2(0,2),image_size)
+		draw_texture_rect(Icons.for_skill(entry),image_rect,false)
+		if remaining>0:
+			draw_circle(c,radius-2,Color("#15120cb3"),true,-1,true)
+			draw_string(ThemeDB.fallback_font,c+Vector2(-radius,5),str(ceili(remaining)),HORIZONTAL_ALIGNMENT_CENTER,radius*2,18,GOLD)
+		elif hint!="":
+			draw_string(ThemeDB.fallback_font,Vector2(0,size.y-5),hint,HORIZONTAL_ALIGNMENT_CENTER,size.x,10,GOLD)
+	if pulse>0:draw_circle(c,radius-2,Color(1,.9,.55,.30*pulse),true,-1,true)
+''',encoding="utf-8")
+edit("field/hud.gd",[
+('if slots[i].get_rect().has_point(p): return i','''if not slots[i].visible:continue
+		if mobile_bar:
+			if p.distance_to(slots[i].get_rect().get_center())<=slots[i].size.x*.5:return i
+		elif slots[i].get_rect().has_point(p):return i'''),
 ])
 # A redesigned book retains the exact external signal/field contract.
 p=root/"field/spellbook.gd"
@@ -462,7 +535,7 @@ s=s.replace("by('c3-quality').value=String(quality);enableMenu();","by('c3-quali
 if "enableMenu();queueMicrotask(applyPrefs);" not in s:raise RuntimeError("No settings initialization")
 bridge.write_text(s,encoding="utf-8")
 # Cache-safe UI patch label, retain exact original authentication and bridge paths in historical build.
-p=root/"web/shell.html";s=p.read_text(encoding="utf-8");s=s.replace("PRE-ALPHA 0.18","PRE-ALPHA 0.20 UI TEST").replace("c3-online-0180.js","c3-online-0200.js").replace("c3-config-0180.js","c3-config-0200.js");p.write_text(s,encoding="utf-8")
+p=root/"web/shell.html";s=p.read_text(encoding="utf-8");s=s.replace("PRE-ALPHA 0.18","PRE-ALPHA 0.20.1 MOBILE UI").replace("c3-online-0180.js","c3-online-0200.js").replace("c3-config-0180.js","c3-config-0200.js");p.write_text(s,encoding="utf-8")
 (root/"ui_test.gd").write_text('''extends SceneTree
 func _initialize()->void:
 	call_deferred("run_test")
