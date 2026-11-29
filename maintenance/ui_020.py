@@ -37,9 +37,10 @@ func set_mobile_bar(value:bool)->void:
 func apply_bar_layout()->void:
 	var extra:Vector2=(ui.size-Vector2(960,540)).max(Vector2.ZERO)
 	# Landscape mobile controls: a fan of seven circular actions around attack.
-	var centers:Array[Vector2]=[Vector2(765,330),Vector2(842,310),Vector2(916,310),Vector2(705,391),Vector2(665,454),Vector2(735,464),Vector2(807,490)]
+	var centers:Array[Vector2]=[Vector2(765,330),Vector2(842,310),Vector2(916,296),Vector2(705,391),Vector2(665,454),Vector2(735,464),Vector2(807,490)]
 	if mobile_page_button==null:
 		mobile_page_button=button("1")
+		mobile_page_button.add_theme_font_size_override("font_size",12)
 		place(ui,mobile_page_button,Rect2(623,494,44,44))
 		ui.move_child(mobile_page_button,desks.get_index())
 		mobile_page_button.pressed.connect(func():
@@ -76,9 +77,9 @@ func apply_bar_layout()->void:
 	if mobile_bar:
 		autoattack.position=Vector2(860,435)+extra
 		autoattack.size=Vector2(84,84)
-		pickup_button.position=Vector2(872,354)+extra
+		pickup_button.position=Vector2(888,369)+extra
 		pickup_button.size=Vector2(56,56)
-		target_button.position=Vector2(792,374)+extra
+		target_button.position=Vector2(792,372)+extra
 		target_button.size=Vector2(56,56)
 		feed.get_parent().position=Vector2(144,458+extra.y)
 		feed.get_parent().size=Vector2(465,34)
@@ -535,7 +536,7 @@ s=s.replace("by('c3-quality').value=String(quality);enableMenu();","by('c3-quali
 if "enableMenu();queueMicrotask(applyPrefs);" not in s:raise RuntimeError("No settings initialization")
 bridge.write_text(s,encoding="utf-8")
 # Cache-safe UI patch label, retain exact original authentication and bridge paths in historical build.
-p=root/"web/shell.html";s=p.read_text(encoding="utf-8");s=s.replace("PRE-ALPHA 0.18","PRE-ALPHA 0.20.1 MOBILE UI").replace("c3-online-0180.js","c3-online-0200.js").replace("c3-config-0180.js","c3-config-0200.js");p.write_text(s,encoding="utf-8")
+p=root/"web/shell.html";s=p.read_text(encoding="utf-8");s=s.replace("PRE-ALPHA 0.18","PRE-ALPHA 0.20.1 MOBILE UI").replace("c3-online-0180.js","c3-online-0201.js").replace("c3-config-0180.js","c3-config-0201.js");p.write_text(s,encoding="utf-8")
 (root/"ui_test.gd").write_text('''extends SceneTree
 func _initialize()->void:
 	call_deferred("run_test")
@@ -550,10 +551,27 @@ func run_test()->void:
 	w.hud.set_mobile_bar(true)
 	if w.hud.slots.size()!=10 or not w.hud.stick.visible or w.hud.slots[0].position.x<500:
 		fail("Mobile layout invalid");return
-	for i in 10:
-		if w.hud.bar_at(w.hud.slots[i].get_rect().get_center())!=i:
-			fail("Mobile slot hit test failed");return
+	for page in 2:
+		var first:=0 if page==0 else 7
+		var count:=7 if page==0 else 3
+		for i in 10:
+			var key:Control=w.hud.slots[i]
+			var expected:=i>=first and i<first+count
+			if key.visible!=expected:
+				fail("Mobile page visibility failed");return
+			if expected and w.hud.bar_at(key.get_rect().get_center())!=i:
+				fail("Mobile circular slot hit test failed");return
+			if expected and (key.get_rect().intersects(w.hud.autoattack.get_rect()) or key.get_rect().intersects(w.hud.pickup_button.get_rect()) or key.get_rect().intersects(w.hud.target_button.get_rect())):
+				fail("Mobile buttons overlap");return
+		if page==0:w.hud.mobile_page_button.pressed.emit()
+	if w.profile.hotbar!=saved:
+		fail("Page switch modified assignments");return
 	w.hud.set_mobile_bar(false)
+	for i in 10:
+		if not w.hud.slots[i].visible or w.hud.slots[i].circular or w.hud.bar_at(w.hud.slots[i].get_rect().get_center())!=i:
+			fail("Desktop slot restore failed");return
+	if w.hud.mobile_page_button.visible:
+		fail("Desktop page button not hidden");return
 	if w.hud.stick.visible or w.hud.slots[0].position.x>=500 or w.profile.hotbar!=saved:
 		fail("Desktop layout or slot preservation invalid");return
 	w.hud.show_book(w.profile,w.catalog,false)
