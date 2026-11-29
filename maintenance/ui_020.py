@@ -63,6 +63,7 @@ func apply_bar_layout()->void:
 			key.size=SkillButton.bar_rect(i).size
 		key.queue_redraw()
 	stick.visible=mobile_bar
+	stick.position=Vector2(18,ui.size.y-stick.size.y-12)
 	if not mobile_bar:stick.reset()
 	mobile_page_button.visible=mobile_bar
 	mobile_page_button.text=str(mobile_page+1)+"/2"
@@ -81,9 +82,9 @@ func apply_bar_layout()->void:
 		pickup_button.size=Vector2(56,56)
 		target_button.position=Vector2(792,372)+extra
 		target_button.size=Vector2(56,56)
-		feed.get_parent().position=Vector2(144,458+extra.y)
-		feed.get_parent().size=Vector2(465,34)
-		feed.size=Vector2(441,34)
+		feed.get_parent().position=Vector2(263,458+extra.y)
+		feed.get_parent().size=Vector2(338,34)
+		feed.size=Vector2(314,34)
 		target_name.get_parent().position=Vector2(704+extra.x,225)
 		gateway.position=Vector2(300+extra.x*.5,372+extra.y)
 		trainer_button.position=Vector2(300+extra.x*.5,315+extra.y)
@@ -352,6 +353,9 @@ var ui_default_far:=150.0
 var ui_grass:Array[MultiMeshInstance3D]=[]
 var ui_bench_time:=0.0
 var ui_bench_frames:=0
+var ui_camera_sensitivity:=1.0
+var ui_detail_materials:Array[StandardMaterial3D]=[]
+var ui_detail_texture:NoiseTexture2D
 '''),
 ('\t\t"quality":\n\t\t\tif args.size()<2: return\n\t\t\tapply_quality(clampi(int(args[1]),0,2))','''		"quality":
 			if args.size()<2: return
@@ -362,6 +366,10 @@ var ui_bench_frames:=0
 				layout_market()
 				layout_forge()
 				layout_quests()
+		"controls":
+			if args.size()>=2:
+				var controls=JSON.parse_string(str(args[1]))
+				if controls is Dictionary:apply_control_preferences(controls)
 		"window":
 			if args.size()>=2:
 				match str(args[1]):
@@ -413,8 +421,9 @@ func apply_ui_graphics(opts:Dictionary)->void:
 	if ui_ambient!=null:
 		ui_ambient.adjustment_enabled=true
 		ui_ambient.adjustment_brightness=clampf(float(opts.get("brightness",100))*.01,.65,1.4)
-		ui_ambient.adjustment_saturation=1.08 if bool(opts.get("color",true)) else 1.0
-		ui_ambient.adjustment_contrast=1.04 if bool(opts.get("color",true)) else 1.0
+		ui_ambient.adjustment_saturation=.96 if bool(opts.get("color",true)) else 1.0
+		ui_ambient.adjustment_contrast=1.08 if bool(opts.get("color",true)) else 1.0
+	update_detail_materials(int(opts.get("quality",quality_level))>0)
 	if ui_fps_label==null:
 		ui_fps_label=hud.label("",13,Color("#efce8b"))
 		hud.place(hud.ui,ui_fps_label,Rect2(322,10,110,25))
@@ -494,10 +503,10 @@ anchor="  window.C3Online={"
 if s.count(anchor)!=1:raise RuntimeError("Unknown bridge")
 s=s.replace(anchor,'''  // C3 0.20 interface: existing session and save handlers remain intact.
   const prefKey="c3-ui-020";
-  const defaults={layout:matchMedia("(pointer: coarse)").matches?"mobile":"desktop",quality:2,resolution:2,shadows:2,distance:2,grass:1,names:0,fps:1,aa:true,brightness:100,color:true,showFps:false,master:100,music:100,effects:100};
+  const defaults={layout:matchMedia("(pointer: coarse)").matches?"mobile":"desktop",quality:2,resolution:2,shadows:2,distance:2,grass:1,stickSize:180,stickRadius:75,cameraSensitivity:100,names:0,fps:1,aa:true,brightness:100,color:true,showFps:false,master:100,music:100,effects:100};
   let prefs={...defaults};try{Object.assign(prefs,JSON.parse(localStorage.getItem(prefKey)||"{}"))}catch(_){}
   const writePrefs=()=>{try{localStorage.setItem(prefKey,JSON.stringify(prefs))}catch(_){}};
-  function applyPrefs(){if(!command)return;command("layout",prefs.layout==="mobile");command("graphics",JSON.stringify(prefs));command("audio",JSON.stringify(prefs));}
+  function applyPrefs(){if(!command)return;command("layout",prefs.layout==="mobile");command("controls",JSON.stringify(prefs));command("graphics",JSON.stringify(prefs));command("audio",JSON.stringify(prefs));}
   const uiCss=document.createElement("style");
   uiCss.textContent=`#c3-game-menu section,#c3-social section{background:linear-gradient(150deg,#272219,#16140f);border:1px solid #a98a54;color:#f0e4c9;border-radius:10px}#c3-game-menu section{width:min(650px,100%);padding:16px;box-sizing:border-box}#c3-game-menu h2,#c3-social h2{font:normal 25px Georgia,serif;color:#ecd09a}#c3-game-menu button,#c3-social button,#c3-menu-button,#c3-social-button{background:linear-gradient(#403526,#211b14);border:1px solid #9d8255;color:#f0dfbd;border-radius:7px}#c3-game-menu button:disabled{opacity:.5}#c3-game-menu button:hover,#c3-game-menu button:focus-visible{border-color:#f5d28d}#c3-game-menu #c3-resume,#c3-game-menu #c3-ui-done{background:linear-gradient(#d0ad6c,#9e783c);color:#20170d;font-weight:700}#c3-ui-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}#c3-ui-nav button{min-height:65px;white-space:normal;font-size:13px}#c3-ui-nav span{display:block;font-size:24px;line-height:1.2;color:#e5bf7f}#c3-ui-settings[hidden],#c3-ui-home[hidden],#c3-ui-settings [hidden]{display:none!important}#c3-ui-tabs{display:flex;gap:6px;margin:12px 0}#c3-ui-tabs button{flex:1}#c3-ui-tabs button.selected{border-color:#e5bf7f;background:#54442a}#c3-ui-content{display:grid;gap:8px;max-height:48vh;overflow:auto;overscroll-behavior:contain;padding-right:4px}#c3-ui-content .setting{display:grid;grid-template-columns:minmax(105px,1fr) minmax(0,1.35fr);gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #51442e}#c3-ui-content .choices{display:flex;gap:5px;flex-wrap:wrap}#c3-ui-content .choices button{flex:1;min-width:0;width:auto;padding:8px 6px;white-space:normal}#c3-ui-content .choices button.selected{background:#675332;border-color:#e9c784}#c3-ui-content input[type=range]{width:100%;accent-color:#d7b471}#c3-ui-content label{font-size:14px;color:#e6d9bd}#c3-ui-content output{font-size:12px;color:#e8ca91}#c3-ui-note{font-size:11px;color:#cbbd9f}#c3-game-menu .c3-menu-grid{grid-template-columns:1fr 1fr}#c3-game-menu #c3-quality,#c3-game-menu #c3-quality-label{display:none}#c3-game-menu #c3-menu-mode{color:#ccb98e}@media(max-width:420px){#c3-ui-nav{grid-template-columns:repeat(3,minmax(0,1fr))}#c3-ui-content .setting{grid-template-columns:1fr}#c3-ui-content{max-height:55vh}}`;
   document.head.append(uiCss);
@@ -516,15 +525,15 @@ s=s.replace(anchor,'''  // C3 0.20 interface: existing session and save handlers
   settings.innerHTML='<div id="c3-ui-tabs"><button data-ui-tab="audio">Звук</button><button data-ui-tab="panel">Панель</button><button data-ui-tab="graphics">Графика</button></div><div id="c3-ui-content"></div><p id="c3-ui-note"></p><button id="c3-ui-done">Готово</button>';
   menuSection.insertBefore(settings,by("c3-menu-status"));
   let activeSettings="graphics";
-  function updatePref(key,value){prefs[key]=value;if(key==="quality"){Object.assign(prefs,value===0?{resolution:0,shadows:0,distance:0,aa:false}:value===1?{resolution:1,shadows:1,distance:1,aa:false}:{resolution:2,shadows:2,distance:2,aa:true});by("c3-quality").value=String(value);}writePrefs();applyPrefs();}
+  function updatePref(key,value){prefs[key]=value;if(key==="quality"){Object.assign(prefs,value===0?{resolution:0,shadows:0,distance:0,aa:false}:value===1?{resolution:1,shadows:1,distance:1,aa:false}:{resolution:2,shadows:2,distance:2,aa:true});by("c3-quality").value=String(value);}writePrefs();if(!command)return;if(key==="layout"){command("layout",prefs.layout==="mobile");command("controls",JSON.stringify(prefs));}else if(["stickSize","stickRadius","cameraSensitivity"].includes(key)){command("controls",JSON.stringify(prefs));}else if(["master","music","effects"].includes(key)){command("audio",JSON.stringify(prefs));}else{command("graphics",JSON.stringify(prefs));}}
   function setting(label){const row=document.createElement("div");row.className="setting";const l=document.createElement("label");l.textContent=label;row.append(l);by("c3-ui-content").append(row);return row;}
   function choices(label,key,options){const row=setting(label),buttons=document.createElement("div");buttons.className="choices";row.append(buttons);for(const [value,title]of options){const b=document.createElement("button");b.type="button";b.textContent=title;b.classList.toggle("selected",prefs[key]===value);b.onclick=()=>{updatePref(key,value);renderSettings()};buttons.append(b);}}
-  function slider(label,key,min,max){const row=setting(label),right=document.createElement("div"),input=document.createElement("input"),out=document.createElement("output");input.type="range";input.min=min;input.max=max;input.value=String(prefs[key]);input.setAttribute("aria-label",label);out.textContent=input.value+"%";input.oninput=()=>{out.textContent=input.value+"%";updatePref(key,Number(input.value));};right.append(input,out);row.append(right);}
+  function slider(label,key,min,max,unit="%"){const row=setting(label),right=document.createElement("div"),input=document.createElement("input"),out=document.createElement("output");input.type="range";input.min=min;input.max=max;input.value=String(prefs[key]);input.setAttribute("aria-label",label);out.textContent=input.value+unit;input.oninput=()=>{out.textContent=input.value+unit;updatePref(key,Number(input.value));};right.append(input,out);row.append(right);}
   const triples=(a,b,c)=>[[0,a],[1,b],[2,c]];
   const yesno=[[false,"Выкл"],[true,"Вкл"]];
   function renderSettings(){by("c3-ui-content").replaceChildren();for(const b of settings.querySelectorAll("[data-ui-tab]"))b.classList.toggle("selected",b.dataset.uiTab===activeSettings);
     if(activeSettings==="audio"){slider("Общая громкость","master",0,100);slider("Музыка","music",0,100);slider("Эффекты","effects",0,100);by("c3-ui-note").textContent="Общий выключатель звука остаётся в игровом меню.";}
-    else if(activeSettings==="panel"){choices("Управление","layout",[["mobile","Телефон"],["desktop","Компьютер"]]);by("c3-ui-note").textContent="Те же десять ячеек и назначения. На ПК: 1–0, пробел — атака. На телефоне: круговые ячейки справа, кнопка 1/2 переключает страницы.";}
+    else if(activeSettings==="panel"){choices("Управление","layout",[["mobile","Телефон"],["desktop","Компьютер"]]);slider("Размер джойстика","stickSize",140,230," px");slider("Радиус хода","stickRadius",55,110," px");slider("Чувствительность камеры","cameraSensitivity",50,150);by("c3-ui-note").textContent="Те же десять ячеек и назначения. На ПК: 1–0, пробел — атака. На телефоне: круговые ячейки справа, кнопка 1/2 переключает страницы.";}
     else{slider("Яркость","brightness",65,140);choices("Качество","quality",triples("Низкое","Среднее","Высокое"));choices("Разрешение 3D","resolution",triples("60%","85%","100%"));choices("Тени","shadows",triples("Нет","Близко","Далеко"));choices("Прорисовка","distance",triples("65 м","100 м","150 м"));choices("Трава и мелкие детали","grass",triples("Нет","Рядом","Везде"));choices("Имена мобов","names",[[0,"Все"],[1,"Только цель"]]);choices("FPS","fps",triples("30","60","Без лимита"));choices("Сглаживание","aa",yesno);choices("Цвет и контраст","color",yesno);choices("Показывать FPS","showFps",yesno);const test=document.createElement("button");test.type="button";test.textContent="Тест производительности · 20 сек.";test.onclick=()=>{if(!command)return;hideMenu();command("benchmark");};by("c3-ui-content").append(test);by("c3-ui-note").textContent="Параметры меняются сразу; поддержка эффектов зависит от браузера и графического драйвера.";}
   }
   function openSettings(tab){activeSettings=tab;home.hidden=true;settings.hidden=false;renderSettings();}
@@ -536,7 +545,7 @@ s=s.replace("by('c3-quality').value=String(quality);enableMenu();","by('c3-quali
 if "enableMenu();queueMicrotask(applyPrefs);" not in s:raise RuntimeError("No settings initialization")
 bridge.write_text(s,encoding="utf-8")
 # Cache-safe UI patch label, retain exact original authentication and bridge paths in historical build.
-p=root/"web/shell.html";s=p.read_text(encoding="utf-8");s=s.replace("PRE-ALPHA 0.18","PRE-ALPHA 0.20.1 MOBILE UI").replace("c3-online-0180.js","c3-online-0201.js").replace("c3-config-0180.js","c3-config-0201.js");p.write_text(s,encoding="utf-8")
+p=root/"web/shell.html";s=p.read_text(encoding="utf-8");s=s.replace("PRE-ALPHA 0.18","PRE-ALPHA 0.20.2 CONTROL & VISUAL").replace("c3-online-0180.js","c3-online-0202.js").replace("c3-config-0180.js","c3-config-0202.js");p.write_text(s,encoding="utf-8")
 (root/"ui_test.gd").write_text('''extends SceneTree
 func _initialize()->void:
 	call_deferred("run_test")
@@ -588,3 +597,198 @@ func run_test()->void:
 	quit(0)
 ''',encoding="utf-8")
 print("C3 UI 020 patch applied")
+
+# 0.20.2: keep the joystick's touch ID until release, independent of the camera finger.
+(root/"field/stick.gd").write_text('''extends Control
+
+var axis:=Vector2.ZERO
+var owner_id:=-1
+var drag_radius:=75.0
+
+func tune(diameter:float,radius_:float)->void:
+	var side:=clampf(diameter,140.0,230.0)
+	var travel:=clampf(radius_,55.0,110.0)
+	if size.is_equal_approx(Vector2.ONE*side) and is_equal_approx(drag_radius,travel):return
+	reset()
+	size=Vector2.ONE*side
+	drag_radius=travel
+	queue_redraw()
+
+func reset()->void:
+	owner_id=-1
+	axis=Vector2.ZERO
+	queue_redraw()
+
+func _set_axis(p:Vector2)->void:
+	var raw:Vector2=(p-size*.5)/drag_radius
+	var strength:=clampf(raw.length(),0,1)
+	axis=Vector2.ZERO if strength<=.08 else raw.normalized()*((strength-.08)/.92)
+	queue_redraw()
+
+func _input(e:InputEvent)->void:
+	if owner_id==-1:return
+	if not is_visible_in_tree():reset();return
+	if e is InputEventScreenDrag and e.index==owner_id:
+		_set_axis(get_global_transform_with_canvas().affine_inverse()*e.position)
+		get_viewport().set_input_as_handled()
+	elif e is InputEventScreenTouch and e.index==owner_id and not e.pressed:
+		reset()
+		get_viewport().set_input_as_handled()
+	elif e is InputEventMouseMotion and owner_id==-2 and e.device!=InputEvent.DEVICE_ID_EMULATION:
+		_set_axis(get_global_transform_with_canvas().affine_inverse()*e.position)
+		get_viewport().set_input_as_handled()
+	elif e is InputEventMouseButton and owner_id==-2 and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed and e.device!=InputEvent.DEVICE_ID_EMULATION:
+		reset()
+		get_viewport().set_input_as_handled()
+
+func _gui_input(e:InputEvent)->void:
+	if e is InputEventScreenTouch:
+		if e.pressed and owner_id==-1:
+			owner_id=e.index
+			_set_axis(e.position)
+		elif not e.pressed and owner_id==e.index:reset()
+	elif e is InputEventScreenDrag and e.index==owner_id:_set_axis(e.position)
+	elif e is InputEventMouseButton and e.device!=InputEvent.DEVICE_ID_EMULATION and e.button_index==MOUSE_BUTTON_LEFT:
+		if e.pressed and owner_id==-1:
+			owner_id=-2
+			_set_axis(e.position)
+		elif not e.pressed and owner_id==-2:reset()
+	elif e is InputEventMouseMotion and owner_id==-2:_set_axis(e.position)
+	accept_event()
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or (what==NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):reset()
+
+func _draw()->void:
+	var c:=size*.5
+	var rim:=minf(size.x,size.y)*.5-5.0
+	var knob:=rim*.29
+	var travel:=minf(drag_radius,rim-knob-3)
+	draw_circle(c,rim,Color("#181711a6"),true,-1,true)
+	draw_arc(c,rim,0,TAU,80,Color("#c5ad7b"),2,true)
+	draw_arc(c,travel,0,TAU,64,Color("#d9bd8040"),1,true)
+	draw_circle(c+axis*travel,knob,Color("#e0cda4d9"),true,-1,true)
+	draw_arc(c+axis*travel,knob,0,TAU,48,Color("#f4deb5"),1.5,true)
+''',encoding="utf-8")
+edit("field/hud.gd",[
+    ('place(ui,stick,Rect2(18,412,110,110))','place(ui,stick,Rect2(18,348,180,180))'),
+])
+# Six upper-left actions have a reserved 3x2 grid; no quest journal over the old row.
+(root/"field/art/icons/journal_0202.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><g fill="none" stroke="#e9c784" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><rect x="11" y="7" width="26" height="34" rx="4"/><path d="M18 16h12M18 23h12M18 30h8"/></g></svg>',encoding="utf-8")
+edit("ford/world.gd",[
+    ('journal_button.pressed.connect(open_journal)','''journal_button.pressed.connect(open_journal)
+	journal_button.text=""
+	journal_button.tooltip_text="Журнал заданий · J"
+	journal_button.accessibility_name="Журнал заданий"
+	journal_button.icon=preload("res://field/art/icons/journal_0202.svg")
+	journal_button.expand_icon=true
+	journal_button.custom_minimum_size=Vector2.ZERO
+	journal_button.focus_mode=Control.FOCUS_NONE
+	hud.ui.resized.connect(layout_upper_actions)
+	layout_upper_actions()'''),
+    ('var distance := 16.2','var distance := 13.4'),
+    ('var wanted_distance:=16.2','var wanted_distance:=13.4'),
+    ('wanted_yaw-=delta.x*.006','wanted_yaw-=delta.x*.006*ui_camera_sensitivity'),
+    ('wanted_pitch=clampf(wanted_pitch+delta.y*.005,.20,1.29)','wanted_pitch=clampf(wanted_pitch+delta.y*.005*ui_camera_sensitivity,.20,1.29)'),
+    ('focus=focus.lerp(hero.position+Vector3(0,.8,0),1-exp(-7*dt))','focus=focus.lerp(hero.position+Vector3(0,.95,0),1-exp(-10*dt))'),
+])
+edit("ford/stage.gd",[
+    ('env.ambient_light_energy=.78','env.ambient_light_energy=.56'),
+    ('env.ambient_light_color=Color("#e1e7df")','env.ambient_light_color=Color("#d9e3ef")'),
+    ('env.fog_density=.006','env.fog_density=.0038'),
+    ('env.fog_light_color=Color("#a6c2bd")','env.fog_light_color=Color("#aebdc8")'),
+])
+edit("ford/ford.tscn",[
+    ('light_color = Color(1,0.94,0.80,1)','light_color = Color(1,0.97,0.90,1)'),
+    ('light_energy = 0.83','light_energy = 1.02'),
+    ('shadow_opacity = 0.74','shadow_opacity = 0.84'),
+])
+p=root/"ford/world.gd"
+p.write_text(p.read_text(encoding="utf-8")+'''
+func layout_upper_actions()->void:
+	if journal_button==null:return
+	var actions:Array=[]
+	for key in hud.menus:
+		actions.append(hud.menus[key])
+	actions.append(journal_button)
+	for i in actions.size():
+		var button:Button=actions[i]
+		button.position=Vector2(12+(i%3)*57,120+floori(i/3.0)*57)
+		button.size=Vector2(55,55)
+
+func apply_control_preferences(opts:Dictionary)->void:
+	hud.stick.tune(float(opts.get("stickSize",180)),float(opts.get("stickRadius",75)))
+	ui_camera_sensitivity=clampf(float(opts.get("cameraSensitivity",100))*.01,.5,1.5)
+	hud.apply_bar_layout()
+	layout_upper_actions()
+
+func update_detail_materials(enabled:bool)->void:
+	if enabled and ui_detail_texture==null:
+		# Subtle world-space surface grain on the existing vertex-painted scenery.
+		# Preserve all mesh geometry, texture maps and imported vertex colours.
+		var noise:=FastNoiseLite.new()
+		noise.seed=20202
+		noise.frequency=.09
+		var ramp:=Gradient.new()
+		ramp.set_color(0,Color(.64,.64,.64))
+		ramp.set_color(1,Color(1,1,1))
+		ui_detail_texture=NoiseTexture2D.new()
+		ui_detail_texture.width=256
+		ui_detail_texture.height=256
+		ui_detail_texture.seamless=true
+		ui_detail_texture.noise=noise
+		ui_detail_texture.color_ramp=ramp
+		var cache:Dictionary={}
+		for scenery in [$Landscape,city_model]:
+			if scenery==null:continue
+			for n in scenery.find_children("*","MeshInstance3D",true,false):
+				var mesh_node:MeshInstance3D=n
+				if mesh_node.mesh==null:continue
+				for i in mesh_node.mesh.get_surface_count():
+					var original=mesh_node.get_active_material(i)
+					if not original is StandardMaterial3D or original.albedo_texture!=null:continue
+					var id:int=original.get_instance_id()
+					var mat:StandardMaterial3D
+					if cache.has(id):mat=cache[id]
+					else:
+						mat=original.duplicate() as StandardMaterial3D
+						mat.roughness=.97
+						mat.uv1_triplanar=true
+						mat.uv1_world_triplanar=true
+						mat.uv1_scale=Vector3(.65,.65,.65)
+						cache[id]=mat
+						ui_detail_materials.append(mat)
+					mesh_node.set_surface_override_material(i,mat)
+	for mat in ui_detail_materials:
+		mat.albedo_texture=ui_detail_texture if enabled else null
+''',encoding="utf-8")
+# Verify the actual UI nodes, their geometry and analog response.
+edit("ui_test.gd",[
+    ('w.hud.set_mobile_bar(true)','''w.hud.set_mobile_bar(true)
+	w.apply_control_preferences({"stickSize":180,"stickRadius":75,"cameraSensitivity":100})
+	var stick=w.hud.stick
+	if not stick.size.is_equal_approx(Vector2(180,180)) or not is_equal_approx(stick.drag_radius,75):
+		fail("Joystick defaults invalid");return
+	stick._set_axis(stick.size*.5+Vector2(37.5,0))
+	if stick.axis.x<.4 or stick.axis.x>.6:
+		fail("Analog joystick response invalid");return
+	stick._set_axis(stick.size*.5+Vector2(150,0))
+	if not is_equal_approx(stick.axis.length(),1):
+		fail("Joystick full travel not clamped");return
+	stick.reset()
+	if stick.axis!=Vector2.ZERO or stick.owner_id!=-1:
+		fail("Joystick release invalid");return
+	w.apply_control_preferences({"stickSize":230,"stickRadius":110,"cameraSensitivity":150})
+	if stick.size.x!=230 or stick.drag_radius!=110 or not stick.get_rect().end.y<=w.hud.ui.size.y:
+		fail("Large joystick layout invalid");return
+	if stick.get_rect().intersects(w.hud.feed.get_parent().get_rect()):
+		fail("Joystick overlaps message feed");return
+	var upper:Array=w.hud.menus.values()
+	upper.append(w.journal_button)
+	for i in upper.size():
+		for j in range(i+1,upper.size()):
+			if upper[i].get_rect().intersects(upper[j].get_rect()):
+				fail("Journal or upper action overlap");return
+	w.apply_control_preferences({"stickSize":180,"stickRadius":75,"cameraSensitivity":100})'''),
+])
+print("C3 0.20.2 control, menu and surface polish applied")
