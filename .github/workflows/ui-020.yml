@@ -1,4 +1,4 @@
-name: Build and test Project C3 UI 0.20
+name: Build and test Project C3 mobile UI 0.20.1
 on:
   push:
     branches: [main]
@@ -73,7 +73,7 @@ jobs:
                       'if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" /tmp/ui-test.log; then exit 1; fi\n'
                       'rm "$alpha/population_step1_test.gd" "$alpha/ui_test.gd"\n')
                   run=run[:match.start()]+insertion+run[match.start():]
-                  run=run.replace("c3-alpha-0180","c3-alpha-0200").replace("c3-online-0180","c3-online-0200").replace("c3-config-0180","c3-config-0200")
+                  run=run.replace("c3-alpha-0180","c3-alpha-0201").replace("c3-online-0180","c3-online-0201").replace("c3-config-0180","c3-config-0201")
                   injected=True
               print("Building historical step:",name,flush=True)
               subprocess.run(["bash","--noprofile","--norc","-e","-o","pipefail","-c",run],cwd=base,check=True)
@@ -82,7 +82,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: c3-ui-020-tested-candidate
+          name: c3-ui-0201-tested-candidate
           path: baseline/site/alpha/
           retention-days: 7
       - name: Add tested UI candidate to retained current Pages site
@@ -116,7 +116,7 @@ jobs:
           rm -rf site/ui-test
           mkdir -p site/ui-test
           cp -a baseline/site/alpha/. site/ui-test/
-          for f in index.html c3-alpha-0200.js c3-alpha-0200.wasm c3-alpha-0200.pck c3-online-0200.js c3-config-0200.js; do test -s "site/ui-test/$f"; done
+          for f in index.html c3-alpha-0201.js c3-alpha-0201.wasm c3-alpha-0201.pck c3-online-0201.js c3-config-0201.js; do test -s "site/ui-test/$f"; done
           touch site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
