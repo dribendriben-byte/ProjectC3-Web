@@ -129,7 +129,7 @@ def replace(old,new):
     global s
     assert s.count(old)==1, f"Race integration anchor mismatch: {old[:80]!r}"
     s=s.replace(old,new,1)
-replace("var profile := Hero.new()","var profile := Hero.new()\nvar race_visual:Node3D\nvar race_visual_key:=\"\"")
+replace("var profile := Hero.new()","var profile := Hero.new()\nvar race_visual\nvar race_visual_key:=\"\"")
 replace("\tfocus=hero.position+Vector3(2,0,-.6)","\tinstall_race_visual()\n\tfocus=hero.position+Vector3(2,0,-.6)")
 replace("\trefresh_time-=dt","\tif race_visual!=null:race_visual.animate(dt,motion.length(),clampf(swing/.38,0.0,1.0))\n\trefresh_time-=dt")
 replace("func update_ui() -> void:\n","func update_ui() -> void:\n\tif race_visual!=null:\n\t\thide_legacy_race_meshes(hero,race_visual)\n\t\trace_visual.sync_weapon(str(profile.equipment.get(\"Оружие\",\"\")))\n")
