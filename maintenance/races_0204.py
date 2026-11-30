@@ -50,7 +50,7 @@ func install(race:String,gender:String)->bool:
 	add_child(body)
 	# Legacy NPCs are oversized relative to the imported models. Keep a readable
 	# race-specific height, without scaling the gameplay root or collision radius.
-	scale=Vector3.ONE*(1.30 if key=="Dwarf" else 1.12)
+	scale=Vector3.ONE*(1.14 if key=="Dwarf" else 1.08)
 	var found:=body.find_children("*","Skeleton3D",true,false)
 	if found.is_empty():return false
 	skeleton=found[0] as Skeleton3D
@@ -137,10 +137,14 @@ def replace(old,new):
     s=s.replace(old,new,1)
 replace("var profile := Hero.new()","var profile := Hero.new()\nvar race_visual\nvar race_visual_key:=\"\"")
 replace("\tfocus=hero.position+Vector3(2,0,-.6)","\tinstall_race_visual()\n\tfocus=hero.position+Vector3(2,0,-.6)")
+replace("var distance := 13.4","var distance := 10.0")
+replace("var wanted_distance:=13.4","var wanted_distance:=10.0")
+replace("var pitch:=.63","var pitch:=.50")
+replace("var wanted_pitch:=.63","var wanted_pitch:=.50")
 replace("\trefresh_time-=dt","\tif race_visual!=null:race_visual.animate(dt,motion.length(),clampf(swing/.38,0.0,1.0))\n\trefresh_time-=dt")
 # Smooth aim without changing combat timing; avoid snapping on tiny path corrections.
 s=s.replace("if moving:\n\t\theading=atan2(motion.x,motion.y)", "if moving and motion.length()>.008:\n\t\theading=atan2(motion.x,motion.y)")
-replace("func update_ui() -> void:\n","func update_ui() -> void:\n\tif race_visual!=null:\n\t\thide_legacy_race_meshes(hero,race_visual)\n\t\trace_visual.sync_weapon(str(profile.equipment.get(\"Оружие\",\"\")))\n")
+replace("func update_ui() -> void:\n","func update_ui() -> void:\n\tif race_visual!=null:\n\t\thide_legacy_race_meshes(hero,race_visual)\n\t\thero.scale=Vector3.ONE\n\t\trace_visual.sync_weapon(str(profile.equipment.get(\"Оружие\",\"\")))\n")
 s+='''
 func hide_legacy_race_meshes(model:Node3D,keep:Node3D)->void:
 	for child in model.get_children():
@@ -160,6 +164,8 @@ func install_race_visual()->void:
 	if race_visual!=null:
 		hero.remove_child(race_visual)
 		race_visual.queue_free()
+	# The imported race already carries its own proportions.
+	hero.scale=Vector3.ONE
 	hero.add_child(visual)
 	race_visual=visual
 	race_visual_key=key
@@ -194,6 +200,8 @@ func check()->void:
 	await process_frame
 	if world.race_visual==null:
 		fail("Actual game hero missing race visual");return
+	if not world.hero.scale.is_equal_approx(Vector3.ONE):
+		fail("Legacy race scaling distorts imported mesh");return
 	if world.race_visual_key!=world.profile.race+":"+world.profile.gender:
 		fail("Race does not match existing character");return
 	for child in world.hero.get_children():
