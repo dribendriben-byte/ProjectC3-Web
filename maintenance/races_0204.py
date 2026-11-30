@@ -32,6 +32,7 @@ var body:Node3D
 var grip:BoneAttachment3D
 var phase:=0.0
 var blend:=0.0
+var strike_blend:=0.0
 var bones:Dictionary={}
 var rest_axes:Dictionary={}
 var rest_rotations:Dictionary={}
@@ -47,6 +48,9 @@ func install(race:String,gender:String)->bool:
 	body=scene.instantiate() as Node3D
 	if body==null:return false
 	add_child(body)
+	# Legacy NPCs are oversized relative to the imported models. Keep a readable
+	# race-specific height, without scaling the gameplay root or collision radius.
+	scale=Vector3.ONE*(1.30 if key=="Dwarf" else 1.12)
 	var found:=body.find_children("*","Skeleton3D",true,false)
 	if found.is_empty():return false
 	skeleton=found[0] as Skeleton3D
@@ -79,7 +83,9 @@ func animate(dt:float,travel:float,attack:float)->void:
 	blend=lerpf(blend,1.0 if travel>.001 else 0.0,1-exp(-14.0*dt))
 	phase=fmod(phase+travel*TAU/1.38,TAU)
 	var stride:=sin(phase)*blend
-	var strike:=sin(PI*clampf(attack,0.0,1.0))
+	var wanted_strike:=sin(PI*clampf(attack,0.0,1.0))
+	strike_blend=lerpf(strike_blend,wanted_strike,1-exp(-18.0*dt))
+	var strike:=strike_blend
 	pose("upperarm_l",Vector3.BACK,-1.24,Vector3.RIGHT,-.31*stride)
 	pose("upperarm_r",Vector3.BACK,1.24,Vector3.RIGHT,.31*stride-1.02*strike)
 	pose("lowerarm_l",Vector3.RIGHT,-.14-.15*absf(stride))
@@ -132,6 +138,8 @@ def replace(old,new):
 replace("var profile := Hero.new()","var profile := Hero.new()\nvar race_visual\nvar race_visual_key:=\"\"")
 replace("\tfocus=hero.position+Vector3(2,0,-.6)","\tinstall_race_visual()\n\tfocus=hero.position+Vector3(2,0,-.6)")
 replace("\trefresh_time-=dt","\tif race_visual!=null:race_visual.animate(dt,motion.length(),clampf(swing/.38,0.0,1.0))\n\trefresh_time-=dt")
+# Smooth aim without changing combat timing; avoid snapping on tiny path corrections.
+s=s.replace("if moving:\n\t\theading=atan2(motion.x,motion.y)", "if moving and motion.length()>.008:\n\t\theading=atan2(motion.x,motion.y)")
 replace("func update_ui() -> void:\n","func update_ui() -> void:\n\tif race_visual!=null:\n\t\thide_legacy_race_meshes(hero,race_visual)\n\t\trace_visual.sync_weapon(str(profile.equipment.get(\"Оружие\",\"\")))\n")
 s+='''
 func hide_legacy_race_meshes(model:Node3D,keep:Node3D)->void:
