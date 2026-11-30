@@ -1,4 +1,4 @@
-name: Build Project C3 character slots & GM 0.20.5
+name: Build Project C3 character visual fix 0.20.6
 on:
   push:
     branches: [main]
@@ -110,7 +110,7 @@ jobs:
                       'cp "'+str(assets/'models/city.glb')+'" "$alpha/ford/models/city.glb"\n'
                       'cp "'+str(assets/'models/ford.glb')+'" "$alpha/ford/models/ford.glb"\n'
                       'cp "'+str(assets/'dion_manifest.json')+'" "$alpha/ford/dion_manifest.json"\n'
-                      'sed -i "s/0202.js/0205.js/g; s/0.20.2 CONTROL \& VISUAL/0.20.5 CHARACTER SLOTS/g" "$alpha/web/shell.html"\n'
+                      'sed -i "s/0202.js/0206.js/g; s/0.20.2 CONTROL \& VISUAL/0.20.6 VISUAL FIX/g" "$alpha/web/shell.html"\n'
                       'python3 "'+str(races)+'" "$alpha" "'+str(race_archive)+'"\n'
                       'python3 "'+str(slots)+'" "$alpha" online/bridge.js\n'
                       'node --check online/bridge.js\n'
@@ -128,7 +128,7 @@ jobs:
                       'if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" /tmp/races-test.log; then exit 1; fi\n'
                       'rm "$alpha/population_step1_test.gd" "$alpha/ui_test.gd" "$alpha/race_0204_test.gd"\n')
                   run=run[:match.start()]+insertion+run[match.start():]
-                  run=run.replace("c3-alpha-0180","c3-alpha-0205").replace("c3-online-0180","c3-online-0205").replace("c3-config-0180","c3-config-0205")
+                  run=run.replace("c3-alpha-0180","c3-alpha-0206").replace("c3-online-0180","c3-online-0206").replace("c3-config-0180","c3-config-0206")
                   injected=True
               print("Building historical step:",name,flush=True)
               subprocess.run(["bash","--noprofile","--norc","-e","-o","pipefail","-c",run],cwd=base,check=True)
@@ -137,7 +137,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: c3-slots-0205-tested-candidate
+          name: c3-slots-0206-tested-candidate
           path: baseline/site/alpha/
           retention-days: 7
       - name: Add tested UI candidate to retained current Pages site
@@ -171,7 +171,7 @@ jobs:
           rm -rf site/slots-test
           mkdir -p site/slots-test
           cp -a baseline/site/alpha/. site/slots-test/
-          for f in index.html c3-alpha-0205.js c3-alpha-0205.wasm c3-alpha-0205.pck c3-online-0205.js c3-config-0205.js; do test -s "site/slots-test/$f"; done
+          for f in index.html c3-alpha-0206.js c3-alpha-0206.wasm c3-alpha-0206.pck c3-online-0206.js c3-config-0206.js; do test -s "site/slots-test/$f"; done
           touch site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
