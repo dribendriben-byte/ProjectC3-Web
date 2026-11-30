@@ -77,7 +77,9 @@ s=s[:m.start()]+m.group(0).replace("]:",',"starter_kit_received"]:',1)+s[m.end()
 s=s.replace('if profile.inventory.get(id,0)<1: continue','if profile.bag_count(id)<1: continue')
 s=s.replace('if not catalog.has(key) or profile.inventory.get(id,0)<=0: return','if not catalog.has(key) or profile.bag_count(id)<=0: return')
 # Two shared training targets are no longer instantiated. No server data erased.
-s=s.replace('if not online_character.is_empty() and OS.has_feature("web"):\n\t\traid_view=preload("res://ford/raid_view.gd").new()','if false and not online_character.is_empty() and OS.has_feature("web"):\n\t\traid_view=preload("res://ford/raid_view.gd").new()')
+old_raid='\tif not online_character.is_empty() and OS.has_feature("web"):\n\t\traid_view=preload("res://ford/raid_view.gd").new()\n\t\traid_view.configure(self)\n\t\tadd_child(raid_view)'
+if s.count(old_raid)!=1:raise RuntimeError("Shared training target initialization anchor missing")
+s=s.replace(old_raid,'\tif c3_new_kit:save_hero.call_deferred()',1)
 # Movement retains target but cancels queued attack/click path when manually steered.
 old='\tif not axis.is_zero_approx():\n\t\tclear_target()\n\t\tvar delta := axis.rotated(-yaw)*speed*dt'
 new='''	if not axis.is_zero_approx():
@@ -116,7 +118,7 @@ s=s.replace('race_visual.sync_weapon(str(profile.equipment.get("Оружие",""
 # Sync visible starter armour on existing skin rig. The signature changes only
 # when equipment changes, so per-frame refresh doesn't allocate new meshes.
 s=s.replace('\t\trace_visual.sync_weapon(str(profile.equipment.get("Оружие","")))','\t\trace_visual.sync_weapon(str(profile.equipment.get("Оружие","")))\n\t\trace_visual.sync_outfit(profile.equipment)')
-s=s.replace('\trace_visual.sync_weapon(str(profile.equipment.get("Оружие","")))\n','\trace_visual.sync_weapon(str(profile.equipment.get("Оружие","")))\n',1)
+s=s.replace('\n\trace_visual.sync_weapon(str(profile.equipment.get("Оружие","")))','\n\trace_visual.sync_weapon(str(profile.equipment.get("Оружие","")))\n\trace_visual.sync_outfit(profile.equipment)',1)
 s+='''
 func upgrade_npc_visual(model:Node3D,race:String,gender:String)->void:
 	var visual:=preload("res://ford/race_visual.gd").new()
