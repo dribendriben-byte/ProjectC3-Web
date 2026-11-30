@@ -11,7 +11,7 @@ def edit(a,b):
     if s.count(a)!=1:raise RuntimeError("Slots bridge anchor mismatch: "+a[:100])
     s=s.replace(a,b,1)
 edit('  async function refresh(){', '''  // Character identity is fixed for the lifetime of an entered game.
-  let slotRows=[], onlineAllowed=false, offlineAccount="device", offlineRow=null, formMode=null;
+  let slotRows=[], onlineAllowed=false, offlineAccount="device", offlineRow=null, offlineSaveKey=null, formMode=null, offlineSaveError="";
   const scopedNames={c3_save:"save",c3_world_tick:"tick",c3_social:"social",c3_raid:"raid",c3_leave:"leave"};
   const rawRpc=rpc;
   async function slotApi(action,payload={}){return rawRpc("c3_slots_0205",{p_action:action,p_payload:payload});}
@@ -34,7 +34,7 @@ edit('  async function refresh(){', '''  // Character identity is fixed for the 
   slotCss.textContent="#c3-online-slots,#c3-offline-slots{margin:12px 0;text-align:left}#c3-online-slots article,#c3-offline-slots article{padding:10px;margin:7px 0;background:#252017;border:1px solid #9d8255;border-radius:8px;color:#f0e4c9}#c3-online-slots button,#c3-offline-slots button{margin:4px 4px 0 0;padding:8px;font-size:13px;width:auto}#c3-online-slots button:disabled,#c3-offline-slots button:disabled{opacity:.45}#c3character select:disabled{opacity:.55}#c3admin .gm-actions{display:flex;flex-wrap:wrap;gap:4px}#c3admin .gm-actions button{width:auto;font-size:12px}#c3admin pre{white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;font-size:11px}";
   document.head.append(slotCss);
   function makeButton(label,fn){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=guarded(fn);return b;}
-  function offlineKey(){return "c3-offline-slots-0205:"+offlineAccount;}
+  function offlineKey(){return offlineSaveKey||("c3-offline-slots-0205:"+offlineAccount);}
   function readOffline(){
     try{const value=JSON.parse(localStorage.getItem(offlineKey())||"[]");return Array.isArray(value)?value:[];}catch(_){return [];}
   }
@@ -61,7 +61,7 @@ edit('  async function refresh(){', '''  // Character identity is fixed for the 
       article.append(title);
       if(!r)article.append(makeButton("Создать",()=>openSlotForm("create",scope,slot)));
       else{
-        const enter=makeButton("Играть",()=>{if(r.banned)return;closeSlotForm();if(scope==="online"){character=r;offlineRow=null;active=true;}else{offlineRow=r;character=null;active=false;}play.click();});
+        const enter=makeButton("Играть",()=>{if(r.banned)return;closeSlotForm();if(scope==="online"){character=r;offlineRow=null;active=true;}else{offlineSaveKey=offlineKey();offlineRow=r;character=null;active=false;}play.click();});
         const modify=makeButton("Редактировать",()=>openSlotForm("edit",scope,slot,r));
         const remove=makeButton("Удалить",async()=>{
           const name=prompt("Для удаления введи имя персонажа: "+r.name);
@@ -80,7 +80,7 @@ edit('  async function refresh(){', '''  // Character identity is fixed for the 
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отмена";cancel.onclick=closeSlotForm;by("c3character").append(cancel);
   play.textContent="Старый офлайн-режим · прежние сохранения";
   async function refresh(){''')
-edit('    character=null;if(!session)return;', '''    character=null;onlineAllowed=false;slotBox.hidden=true;closeSlotForm();
+edit('    character=null;if(!session)return;', '''    if(active||offlineRow)return;\n    character=null;onlineAllowed=false;slotBox.hidden=true;closeSlotForm();
     offlineAccount=session?.user?.id||"device";renderOffline();
     if(!session)return;''')
 edit('''    character=await rpc("c3_my_character");
@@ -119,7 +119,8 @@ for name in ["c3_save","c3_world_tick","c3_social","c3_raid","c3_leave"]:
 # Prevent late old save from retrying forever on revision conflict.
 s=s.replace('if(e.message.includes("unavailable")){blocked=true;', 'if(/unavailable|Save conflict/i.test(e.message)){blocked=true;')
 edit('character:()=>active?JSON.stringify(character):""','character:()=>active?JSON.stringify(character):(offlineRow?JSON.stringify(offlineRow):"")')
-edit('''save:(progress,region,x,z)=>{if(active&&!blocked){try{pendingSave={p_progress:JSON.parse(progress),p_region:region,p_x:x,p_z:z};void flush();}catch(e){report("Ошибка формата сохранения");}}},''','''save:(progress,region,x,z)=>{if(active&&!blocked){try{pendingSave={p_progress:JSON.parse(progress),p_region:region,p_x:x,p_z:z};void flush();}catch(e){report("Ошибка формата сохранения");}}else if(offlineRow){try{const rows=readOffline();const row=rows.find(r=>r.id===offlineRow.id);if(!row)throw Error("Offline slot removed");Object.assign(row,{progress:JSON.parse(progress),region,x,z});writeOffline(rows);offlineRow=row;return true;}catch(e){console.error(e);return false;}}return true;},''')
+edit('''save:(progress,region,x,z)=>{if(active&&!blocked){try{pendingSave={p_progress:JSON.parse(progress),p_region:region,p_x:x,p_z:z};void flush();}catch(e){report("Ошибка формата сохранения");}}},''','''save:(progress,region,x,z)=>{if(active&&!blocked){try{pendingSave={p_progress:JSON.parse(progress),p_region:region,p_x:x,p_z:z};void flush();}catch(e){report("Ошибка формата сохранения");}}else if(offlineRow){try{const rows=readOffline();const row=rows.find(r=>r.id===offlineRow.id);if(!row)throw Error("Offline slot removed");Object.assign(row,{progress:JSON.parse(progress),region,x,z});writeOffline(rows);offlineRow=row;offlineSaveError="";return true;}catch(e){offlineSaveError=e.message;console.error(e);return false;}}return true;},''')
+edit('    if(!ack?.ok)throw Error(ack?.message||"Игра не подтвердила сохранение.");','    if(!ack?.ok)throw Error(ack?.message||"Игра не подтвердила сохранение.");\n    if(offlineRow&&offlineSaveError)throw Error("Локальное сохранение: "+offlineSaveError);')
 # Expand current GM screen using new server-authorized commands, not client-side role flags.
 start=s.index('  by("c3gm").onclick=guarded(async()=>{')
 end=s.index('  const banner=',start)
