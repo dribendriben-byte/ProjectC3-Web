@@ -166,8 +166,13 @@ jobs:
                       'grep -F "C3 STABILITY 0210 PASS" /tmp/stability-0210-test.log\n'
                       'if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" /tmp/stability-0210-test.log; then exit 1; fi\n'
                       'rm "$alpha/population_step1_test.gd" "$alpha/ui_test.gd" "$alpha/race_0204_test.gd" "$alpha/audit_0207_test.gd" "$alpha/armor_0208_test.gd" "$alpha/motion_0209_test.gd" "$alpha/stability_0210_test.gd"\n')
-                  run=run[:match.start()]+insertion+run[match.start():]
-                  run=run.replace("c3-alpha-0180","c3-alpha-0210").replace("c3-online-0180","c3-online-0210").replace("c3-config-0180","c3-config-0210")
+                  # Export the verified legacy alpha before applying new patches.
+                  # This produces a complete fallback site even after Pages artifacts expire.
+                  legacy_tail=run[match.start():]
+                  candidate_tail=legacy_tail.replace("c3-alpha-0180","c3-alpha-0210").replace("c3-online-0180","c3-online-0210").replace("c3-config-0180","c3-config-0210")
+                  run=(run[:match.start()]+legacy_tail+
+                       '\nmv "$PWD/site/alpha" "$PWD/site/legacy-alpha"\nmkdir -p "$PWD/site/alpha"\n'+
+                       insertion+candidate_tail)
                   injected=True
               print("Building historical step:",name,flush=True)
               subprocess.run(["bash","--noprofile","--norc","-e","-o","pipefail","-c",run],cwd=base,check=True)
@@ -199,8 +204,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p site /tmp/c3-prior
-          # Preserve the existing root and alpha byte-for-byte. Never deploy a
-          # partial site when no successful retained Pages artifact exists.
+          # Prefer the retained complete site. If it has expired, use the complete
+          # root and legacy alpha rebuilt from the pinned, tested source commit.
+          : > /tmp/c3-runs.txt
           for workflow in restore-alpha.yml build-web.yml world-preview.yml preview-menu-hotfix.yml ui-020.yml races-0204.yml slots-0205.yml; do
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?status=success&per_page=10" --jq '.workflow_runs[] | [.updated_at,.id] | @tsv' >> /tmp/c3-runs.txt || true
           done
@@ -218,14 +224,33 @@ jobs:
             break
           done < <(sort -r /tmp/c3-runs.txt)
           if [ "$restored" != true ]; then
-            echo "No complete retained site. Candidate artifact remains available; no Pages replacement." >&2
-            exit 1
+            echo "Retained Pages archives unavailable; using rebuilt root and legacy alpha." >> "$GITHUB_STEP_SUMMARY"
+            for f in index.html index.js index.wasm index.pck; do test -s "baseline/site/$f"; done
+            for f in index.html c3-alpha-0180.js c3-alpha-0180.wasm c3-alpha-0180.pck c3-online-0180.js c3-config-0180.js; do test -s "baseline/site/legacy-alpha/$f"; done
+            find baseline/site -maxdepth 1 -type f -exec cp -a {} site/ \;
+            mkdir -p site/alpha
+            cp -a baseline/site/legacy-alpha/. site/alpha/
           fi
           rm -rf site/slots-test
           mkdir -p site/slots-test
           cp -a baseline/site/alpha/. site/slots-test/
           for f in index.html c3-alpha-0210.js c3-alpha-0210.wasm c3-alpha-0210.pck c3-online-0210.js c3-config-0210.js; do test -s "site/slots-test/$f"; done
+          # Keep previous test links usable if no old site archive survived.
+          for route in ui-test races-test; do
+            if ! test -s "site/$route/index.html"; then
+              mkdir -p "site/$route"
+              printf '%s\n' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../slots-test/"><a href="../slots-test/">Project C3 — latest tested preview</a>' > "site/$route/index.html"
+            fi
+          done
+          test -s site/index.html
+          test -s site/alpha/index.html
           touch site/.nojekyll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c3-complete-site-0210
+          path: site/
+          include-hidden-files: true
+          retention-days: 30
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
