@@ -20,8 +20,23 @@ def dress(path):
     types={5120:"i1",5121:"u1",5122:"<i2",5123:"<u2",5125:"<u4",5126:"<f4"}
     components={"SCALAR":1,"VEC2":2,"VEC3":3,"VEC4":4}
     def read(i):
-        a=j["accessors"][i];v=j["bufferViews"][a["bufferView"]];dt=np.dtype(types[a["componentType"]]);cols=components[a["type"]]
-        return np.ndarray((a["count"],cols),dtype=dt,buffer=buf,offset=v.get("byteOffset",0)+a.get("byteOffset",0),strides=(v.get("byteStride",dt.itemsize*cols),dt.itemsize)).copy()
+        a=j["accessors"][i];dt=np.dtype(types[a["componentType"]]);cols=components[a["type"]]
+        def read_view(index,offset,count,dtype,width):
+            v=j["bufferViews"][index]
+            assert v["buffer"]==0
+            return np.ndarray((count,width),dtype=dtype,buffer=buf,offset=v.get("byteOffset",0)+offset,strides=(v.get("byteStride",dtype.itemsize*width),dtype.itemsize)).copy()
+        # glTF morph targets may be sparse with no base bufferView.
+        # Absent base storage means an array of zeroes, not invalid geometry.
+        if "bufferView" in a:
+            out=read_view(a["bufferView"],a.get("byteOffset",0),a["count"],dt,cols)
+        else:
+            out=np.zeros((a["count"],cols),dtype=dt)
+        if "sparse" in a:
+            sp=a["sparse"];ix=sp["indices"];val=sp["values"]
+            indices=read_view(ix["bufferView"],ix.get("byteOffset",0),sp["count"],np.dtype(types[ix["componentType"]]),1).reshape(-1)
+            assert np.all(indices<a["count"]) and np.all(indices[1:]>indices[:-1]),"Invalid sparse accessor"
+            out[indices]=read_view(val["bufferView"],val.get("byteOffset",0),sp["count"],dt,cols)
+        return out
     def accessor(arr,typ,ctype,target=34962,normalized=False,bounds=False):
         arr=np.ascontiguousarray(arr,dtype=types[ctype])
         a={"bufferView":view(arr.tobytes(),target),"componentType":ctype,"count":len(arr),"type":typ}
