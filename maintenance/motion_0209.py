@@ -63,8 +63,8 @@ static func angles(name_:String,t:float)->Array:
 			bow=.34*t
 			knee_l=.38*t
 			knee_r=.38*t
-	var left_arm:float=-arm if name_!="cast" else -arm
-	var right_arm:float=arm if name_=="cast" else arm
+	var left_arm:float=-arm*.18 if name_=="melee" else -arm
+	var right_arm:float=arm
 	return [
 		[Vector3.BACK,-1.24,Vector3.RIGHT,left_arm],
 		[Vector3.BACK,1.24,Vector3.RIGHT,right_arm],
@@ -171,10 +171,21 @@ func sight_clear(a:Vector2,b:Vector2)->bool:
 		var half:=Vector2(float(block[2]),float(block[3]))
 		if maxf(half.x,half.y)<.65:continue
 		var centre:=Vector2(float(block[0]),float(block[1]))
-		var n:=maxi(1,ceili(a.distance_to(b)/.16))
-		for i in range(1,n):
-			var p:=a.lerp(b,float(i)/n)-centre
-			if absf(p.x)<half.x and absf(p.y)<half.y:return false
+		var direction:=b-a
+		var enter:=.001
+		var leave:=.999
+		for axis in 2:
+			var delta:float=direction[axis]
+			var low:float=centre[axis]-half[axis]
+			var high:float=centre[axis]+half[axis]
+			if absf(delta)<.00001:
+				if a[axis]<low or a[axis]>high:enter=2.0;break
+			else:
+				var first:float=(low-a[axis])/delta
+				var last:float=(high-a[axis])/delta
+				enter=maxf(enter,minf(first,last))
+				leave=minf(leave,maxf(first,last))
+		if enter<=leave:return false
 	return true
 ''')
 p=root/"ford/world.gd";s=p.read_text(encoding="utf-8")
@@ -206,9 +217,10 @@ new='''			var next_point:=actor.move_toward(route[0],travel)
 			else:travel=0'''
 if s.count(old)!=1:raise RuntimeError("Click path anchor changed")
 s=s.replace(old,new,1)
+s=s.replace('\tif collecting!=null and actor.distance_to(collecting.point)<=1.65: take_pile()', '\tactor=resolve_body_spacing(prev,actor)\n\tif collecting!=null and actor.distance_to(collecting.point)<=1.65: take_pile()',1)
 s=s.replace('if actor.distance_to(target.flat())<=action_range("hit") and attack_wait<=0:','if actor.distance_to(target.flat())<=action_range("hit") and attack_wait<=0 and ground.sight_clear(actor,target.flat()):',1)
 s=s.replace('elif target!=null and pending!="" and actor.distance_to(target.flat())<=action_range(pending):','elif target!=null and pending!="" and actor.distance_to(target.flat())<=action_range(pending) and ground.sight_clear(actor,target.flat()):',1)
-s=s.replace('func cast(sk: Dictionary) -> void:\n','func cast(sk: Dictionary) -> void:\n\tif race_visual!=null:race_visual.request_motion("cast",.72)\n\tif profile.mystic():spell_visual(hero.position+Vector3.UP*1.0,target.position+Vector3.UP*.8 if target!=null and Skills.offensive(sk.effect) else hero.position+Vector3.UP*.8,"arcane")\n',1)
+s=s.replace('func cast(sk: Dictionary) -> void:\n','func cast(sk: Dictionary) -> void:\n\tif race_visual!=null:race_visual.request_motion("cast",.72)\n\tif profile.mystic() and not Skills.offensive(sk.effect):spell_visual(hero.position+Vector3.UP*1.0,hero.position+Vector3.UP*.8,"arcane")\n',1)
 s=s.replace('\t\tdeath_wait=maxf(0,death_wait-dt)\n','\t\tif race_visual!=null:\n\t\t\tif race_visual.action_state!="death":race_visual.request_motion("death",1.1)\n\t\t\trace_visual.animate(dt,0,0)\n\t\tdeath_wait=maxf(0,death_wait-dt)\n',1)
 s=s.replace('\t\t\t\thurt_motion=.22','\t\t\t\thurt_motion=.22\n\t\t\t\tif race_visual!=null and race_visual.action_time<=0:race_visual.request_motion("hurt",.24)',1)
 # The damage stays synchronous with existing server/client combat; projectile is
@@ -220,6 +232,30 @@ s=s.replace('func attack(amount: int,kind: String="hit") -> void:\n','''func att
 		spell_visual(hero.position+Vector3.UP*1.12,target.position+Vector3.UP*.75,"arrow" if Loot.ITEMS[weapon_id][6]=="bow" else "arcane")
 ''',1)
 s+='''
+func resolve_body_spacing(previous:Vector2,candidate:Vector2)->Vector2:
+	if previous.is_equal_approx(candidate):return candidate
+	var blockers:Array=[]
+	if not town:
+		for mob in mobs:
+			if mob.hp>0:blockers.append([mob.flat(),.60 if mob.kind==2 else .48])
+	else:
+		for npc in trainers+quest_npcs+[merchant,smith]:
+			if is_instance_valid(npc) and npc.visible:
+				blockers.append([Vector2(npc.position.x,npc.position.z),.43])
+	var result:=candidate
+	for entry in blockers:
+		var centre:Vector2=entry[0]
+		var radius:float=entry[1]
+		var offset:=result-centre
+		var gap:=offset.length()
+		if gap>=radius or gap>=previous.distance_to(centre):continue
+		if gap<.0001:offset=previous-centre
+		if offset.is_zero_approx():offset=Vector2.RIGHT
+		var corrected:=centre+offset.normalized()*radius
+		if ground.segment_clear(previous,corrected):result=corrected
+		else:result=previous
+	return result
+
 func spell_visual(start:Vector3,end:Vector3,style:String)->void:
 	var fx:=preload("res://ford/spell_flight.gd").new()
 	add_child(fx)
