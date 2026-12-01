@@ -1,4 +1,4 @@
-name: Build Project C3 rigged outfits and combat polish 0.20.8
+name: Build Project C3 motion, collision and world polish 0.20.9
 on:
   push:
     branches: [main]
@@ -7,6 +7,8 @@ on:
       - 'maintenance/races_0204.py'
       - 'maintenance/audit_0207.py'
       - 'maintenance/armor_0208.py'
+      - 'maintenance/motion_0209.py'
+      - 'maintenance/scenery_0209.py'
       - 'maintenance/nature_0207.py'
       - '.github/workflows/slots-0205.yml'
   workflow_dispatch:
@@ -93,6 +95,9 @@ jobs:
           slots=pathlib.Path("maintenance/slots_0205.py").resolve()
           audit=pathlib.Path("maintenance/audit_0207.py").resolve()
           armor=pathlib.Path("maintenance/armor_0208.py").resolve()
+          motion=pathlib.Path("maintenance/motion_0209.py").resolve()
+          scenery=pathlib.Path("maintenance/scenery_0209.py").resolve()
+          subprocess.run(["python3","-m","py_compile",str(motion),str(scenery)],check=True)
           subprocess.run(["python3","-m","py_compile",str(armor)],check=True)
           subprocess.run(["python3","-m","py_compile",str(audit)],check=True)
           subprocess.run(["python3","-m","py_compile",str(slots)],check=True)
@@ -118,11 +123,13 @@ jobs:
                       'cp "'+str(assets/'models/city.glb')+'" "$alpha/ford/models/city.glb"\n'
                       'cp "'+str(assets/'models/ford.glb')+'" "$alpha/ford/models/ford.glb"\n'
                       'cp "'+str(assets/'dion_manifest.json')+'" "$alpha/ford/dion_manifest.json"\n'
-                      'sed -i "s/0202.js/0208.js/g; s/0.20.2 CONTROL \& VISUAL/0.20.8 RIGGED OUTFITS/g" "$alpha/web/shell.html"\n'
+                      'sed -i "s/0202.js/0209.js/g; s/0.20.2 CONTROL \& VISUAL/0.20.9 MOTION AND WORLD/g" "$alpha/web/shell.html"\n'
                       'python3 "'+str(races)+'" "$alpha" "'+str(race_archive)+'"\n'
                       'python3 "'+str(slots)+'" "$alpha" online/bridge.js\n'
                       'python3 "'+str(audit)+'" "$alpha"\n'
                       'python3 "'+str(armor)+'" "$alpha"\n'
+                      'python3 "'+str(motion)+'" "$alpha"\n'
+                      'python3 "'+str(scenery)+'" "$alpha"\n'
                       'node --check online/bridge.js\n'
                       'godot --headless --path "$alpha" --editor --import 2>&1 | tee /tmp/pop-import.log\n'
                       'if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" /tmp/pop-import.log; then exit 1; fi\n'
@@ -142,9 +149,12 @@ jobs:
                       'timeout 120 godot --headless --path "$alpha" --script res://armor_0208_test.gd 2>&1 | tee /tmp/armor-0208-test.log\n'
                       'grep -F "C3 ARMOR 0208 PASS" /tmp/armor-0208-test.log\n'
                       'if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" /tmp/armor-0208-test.log; then exit 1; fi\n'
-                      'rm "$alpha/population_step1_test.gd" "$alpha/ui_test.gd" "$alpha/race_0204_test.gd" "$alpha/audit_0207_test.gd" "$alpha/armor_0208_test.gd"\n')
+                      'timeout 120 godot --headless --path "$alpha" --script res://motion_0209_test.gd 2>&1 | tee /tmp/motion-0209-test.log\n'
+                      'grep -F "C3 MOTION 0209 PASS" /tmp/motion-0209-test.log\n'
+                      'if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" /tmp/motion-0209-test.log; then exit 1; fi\n'
+                      'rm "$alpha/population_step1_test.gd" "$alpha/ui_test.gd" "$alpha/race_0204_test.gd" "$alpha/audit_0207_test.gd" "$alpha/armor_0208_test.gd" "$alpha/motion_0209_test.gd"\n')
                   run=run[:match.start()]+insertion+run[match.start():]
-                  run=run.replace("c3-alpha-0180","c3-alpha-0208").replace("c3-online-0180","c3-online-0208").replace("c3-config-0180","c3-config-0208")
+                  run=run.replace("c3-alpha-0180","c3-alpha-0209").replace("c3-online-0180","c3-online-0209").replace("c3-config-0180","c3-config-0209")
                   injected=True
               print("Building historical step:",name,flush=True)
               subprocess.run(["bash","--noprofile","--norc","-e","-o","pipefail","-c",run],cwd=base,check=True)
@@ -153,7 +163,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: c3-armor-0208-tested-candidate
+          name: c3-motion-0209-tested-candidate
           path: baseline/site/alpha/
           retention-days: 7
       - name: Add tested UI candidate to retained current Pages site
@@ -187,7 +197,7 @@ jobs:
           rm -rf site/slots-test
           mkdir -p site/slots-test
           cp -a baseline/site/alpha/. site/slots-test/
-          for f in index.html c3-alpha-0208.js c3-alpha-0208.wasm c3-alpha-0208.pck c3-online-0208.js c3-config-0208.js; do test -s "site/slots-test/$f"; done
+          for f in index.html c3-alpha-0209.js c3-alpha-0209.wasm c3-alpha-0209.pck c3-online-0209.js c3-config-0209.js; do test -s "site/slots-test/$f"; done
           touch site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
