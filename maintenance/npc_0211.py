@@ -91,7 +91,7 @@ static func idle(owner_:Node3D,rig:Skeleton3D,stance:String)->Animation:
 			var wave:=sin(TAU*t)
 			var q:=rest
 			if joint.begins_with("upperarm_"):
-				var side:=joint.right(1)
+				var side:String=str(joint).right(1)
 				var forward:=.05 if stance=="guard" else (.18 if stance=="work" else .09)
 				var spread:=.20 if stance=="guard" else .13
 				if side=="r" and stance=="work":forward=.31
