@@ -1,4 +1,4 @@
-name: Project C3 stability and FPS 0.21.0
+name: Project C3 NPC outfits and idle 0.21.1
 on:
   push:
     branches: [main]
@@ -10,6 +10,7 @@ on:
       - 'maintenance/motion_0209.py'
       - 'maintenance/scenery_0209.py'
       - 'maintenance/stability_0210.py'
+      - 'maintenance/npc_0211.py'
       - 'maintenance/nature_0207.py'
       - '.github/workflows/slots-0205.yml'
   workflow_dispatch:
@@ -33,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=c3/stability-0210 -f description="Regression tests running" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=c3/npc-0211 -f description="Regression tests running" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
       - name: Identify most recent successful legacy build
         id: baseline
         env:
@@ -105,6 +106,8 @@ jobs:
           motion=pathlib.Path("maintenance/motion_0209.py").resolve()
           scenery=pathlib.Path("maintenance/scenery_0209.py").resolve()
           stability=pathlib.Path("maintenance/stability_0210.py").resolve()
+          npc=pathlib.Path("maintenance/npc_0211.py").resolve()
+          subprocess.run(["python3","-m","py_compile",str(npc)],check=True)
           subprocess.run(["python3","-m","py_compile",str(stability)],check=True)
           subprocess.run(["python3","-m","py_compile",str(motion),str(scenery)],check=True)
           subprocess.run(["python3","-m","py_compile",str(armor)],check=True)
@@ -132,7 +135,7 @@ jobs:
                       'cp "'+str(assets/'models/city.glb')+'" "$alpha/ford/models/city.glb"\n'
                       'cp "'+str(assets/'models/ford.glb')+'" "$alpha/ford/models/ford.glb"\n'
                       'cp "'+str(assets/'dion_manifest.json')+'" "$alpha/ford/dion_manifest.json"\n'
-                      'sed -i "s/0202.js/0210.js/g; s/0.20.2 CONTROL \& VISUAL/0.21.0 STABILITY/g" "$alpha/web/shell.html"\n'
+                      'sed -i "s/0202.js/0211.js/g; s/0.20.2 CONTROL \& VISUAL/0.21.1 NPC OUTFITS/g" "$alpha/web/shell.html"\n'
                       'python3 "'+str(races)+'" "$alpha" "'+str(race_archive)+'"\n'
                       'python3 "'+str(slots)+'" "$alpha" online/bridge.js\n'
                       'python3 "'+str(audit)+'" "$alpha"\n'
@@ -140,6 +143,7 @@ jobs:
                       'python3 "'+str(motion)+'" "$alpha"\n'
                       'python3 "'+str(scenery)+'" "$alpha"\n'
                       'python3 "'+str(stability)+'" "$alpha" online/bridge.js\n'
+                      'python3 "'+str(npc)+'" "$alpha"\n'
                       'node --check online/bridge.js\n'
                       'godot --headless --path "$alpha" --editor --import 2>&1 | tee /tmp/pop-import.log\n'
                       'if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" /tmp/pop-import.log; then exit 1; fi\n'
@@ -165,11 +169,14 @@ jobs:
                       'timeout 120 godot --headless --path "$alpha" --script res://stability_0210_test.gd 2>&1 | tee /tmp/stability-0210-test.log\n'
                       'grep -F "C3 STABILITY 0210 PASS" /tmp/stability-0210-test.log\n'
                       'if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" /tmp/stability-0210-test.log; then exit 1; fi\n'
-                      'rm "$alpha/population_step1_test.gd" "$alpha/ui_test.gd" "$alpha/race_0204_test.gd" "$alpha/audit_0207_test.gd" "$alpha/armor_0208_test.gd" "$alpha/motion_0209_test.gd" "$alpha/stability_0210_test.gd"\n')
+                      'timeout 120 godot --headless --path "$alpha" --script res://npc_0211_test.gd 2>&1 | tee /tmp/npc-0211-test.log\n'
+                      'grep -F "C3 NPC 0211 PASS" /tmp/npc-0211-test.log\n'
+                      'if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" /tmp/npc-0211-test.log; then exit 1; fi\n'
+                      'rm "$alpha/population_step1_test.gd" "$alpha/ui_test.gd" "$alpha/race_0204_test.gd" "$alpha/audit_0207_test.gd" "$alpha/armor_0208_test.gd" "$alpha/motion_0209_test.gd" "$alpha/stability_0210_test.gd" "$alpha/npc_0211_test.gd"\n')
                   # Export the verified legacy alpha before applying new patches.
                   # This produces a complete fallback site even after Pages artifacts expire.
                   legacy_tail=run[match.start():]
-                  candidate_tail=legacy_tail.replace("c3-alpha-0180","c3-alpha-0210").replace("c3-online-0180","c3-online-0210").replace("c3-config-0180","c3-config-0210")
+                  candidate_tail=legacy_tail.replace("c3-alpha-0180","c3-alpha-0211").replace("c3-online-0180","c3-online-0211").replace("c3-config-0180","c3-config-0211")
                   run=(run[:match.start()]+legacy_tail+
                        '\nmv "$PWD/site/alpha" "$PWD/site/legacy-alpha"\nmkdir -p "$PWD/site/alpha"\n'+
                        insertion+candidate_tail)
@@ -190,12 +197,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: c3-stability-0210-diagnostics
+          name: c3-npc-0211-diagnostics
           path: c3-diagnostics/
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: c3-stability-0210-tested-candidate
+          name: c3-npc-0211-tested-candidate
           path: baseline/site/alpha/
           retention-days: 7
       - name: Add tested UI candidate to retained current Pages site
@@ -234,7 +241,7 @@ jobs:
           rm -rf site/slots-test
           mkdir -p site/slots-test
           cp -a baseline/site/alpha/. site/slots-test/
-          for f in index.html c3-alpha-0210.js c3-alpha-0210.wasm c3-alpha-0210.pck c3-online-0210.js c3-config-0210.js; do test -s "site/slots-test/$f"; done
+          for f in index.html c3-alpha-0211.js c3-alpha-0211.wasm c3-alpha-0211.pck c3-online-0211.js c3-config-0211.js; do test -s "site/slots-test/$f"; done
           # Keep previous test links usable if no old site archive survived.
           for route in ui-test races-test; do
             if ! test -s "site/$route/index.html"; then
@@ -247,7 +254,7 @@ jobs:
           touch site/.nojekyll
       - uses: actions/upload-artifact@v4
         with:
-          name: c3-complete-site-0210
+          name: c3-complete-site-0211
           path: site/
           include-hidden-files: true
           retention-days: 30
@@ -282,4 +289,4 @@ jobs:
             state=success
             description="Regression tests passed and preview deployed"
           fi
-          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/stability-0210 -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/npc-0211 -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
