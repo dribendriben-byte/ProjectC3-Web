@@ -5,6 +5,7 @@ on:
     paths:
       - 'ProjectC3_v034_Online.zip'
       - '.github/workflows/v034-integration.yml'
+      - 'maintenance/web_transport_0342.py'
 permissions:
   contents: read
   statuses: write
@@ -40,6 +41,11 @@ jobs:
               path.write_text(result, encoding="utf-8")
           print("C3 v034: renamed all ten native RPC collisions")
           PY
+      - name: Apply and test web transport hotfix
+        run: |
+          set -euo pipefail
+          python3 maintenance/web_transport_0342.py game
+          node test_browser_transport.cjs
       - name: Install pinned Godot
         run: |
           set -euo pipefail
@@ -81,6 +87,7 @@ jobs:
           mkdir -p web-preview
           godot --headless --path game --export-release Web "$PWD/web-preview/index.html" 2>&1 | tee diagnostics/export.log
           for f in index.html index.js index.wasm index.pck; do test -s "web-preview/$f"; done
+          printf '%s\n' "v0.34.2 browser transport $GITHUB_SHA" > web-preview/build-info.txt
           if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/export.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
