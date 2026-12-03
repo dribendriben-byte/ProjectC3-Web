@@ -1,4 +1,4 @@
-name: Project C3 v0.34.3 fullscreen and performance checks
+name: Project C3 v0.34.4 frame rate limits
 on:
   push:
     branches: [v034-integration]
@@ -48,6 +48,38 @@ jobs:
           python3 maintenance/web_transport_0342.py game
           node test_browser_transport.cjs
           python3 maintenance/display_0343.py game
+      - name: Apply four selectable FPS limits
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          def replace(path, changes):
+              p=Path("game")/path
+              s=p.read_text(encoding="utf-8")
+              for a,b in changes:
+                  if s.count(a)!=1:
+                      raise RuntimeError(f"{path}: expected one anchor {a!r}")
+                  s=s.replace(a,b,1)
+              p.write_text(s,encoding="utf-8")
+          # Keep stored index 2 = unlimited; append index 3 = 90 FPS.
+          replace("field/preferences.gd",[
+              ('const CAPS=[30,60,0]', 'const CAPS=[30,60,0,90]\nconst CAP_MENU=[0,1,3,2]'),
+              ('"cap":return clampi(int(cfg.get_value("video",key,1)),0,2)', '"cap":return clampi(int(cfg.get_value("video",key,1)),0,CAPS.size()-1)'),
+          ])
+          replace("field/options_window.gd",[
+              ('choices(row("Ограничение FPS"),["30","60","Без лимита"],P.v(cfg,"cap"),option.bind("cap"))',
+               'choices(row("Ограничение FPS"),["30","60","90","Без лимита"],P.CAP_MENU.find(P.v(cfg,"cap")),func(i):option(P.CAP_MENU[i],"cap"))'),
+          ])
+          replace("project.godot",[
+              ('config/version="0.34.3-display"','config/version="0.34.4-fps"'),
+          ])
+          replace("integration-tests/preview_test.gd",[
+              ('extends SceneTree\n','extends SceneTree\nconst Prefs=preload("res://field/preferences.gd")\n'),
+              ('\tprint("C3 V034 ONLINE PASS',
+               '\tvar config:=ConfigFile.new()\n\tvar saved_cap:=Engine.max_fps\n\tif Prefs.CAPS[Prefs.v(config,"cap")]!=60:\n\t\tfail("Default FPS cap changed");return\n\tfor menu_index in range(4):\n\t\tconfig.set_value("video","cap",Prefs.CAP_MENU[menu_index])\n\t\tEngine.max_fps=Prefs.CAPS[Prefs.v(config,"cap")]\n\t\tif Engine.max_fps!=[30,60,90,0][menu_index]:\n\t\t\tfail("FPS menu selection mismatch");return\n\tconfig.set_value("video","cap",2)\n\tif Prefs.CAPS[Prefs.v(config,"cap")]!=0:\n\t\tfail("Legacy unlimited preference changed");return\n\tEngine.max_fps=saved_cap\n\tprint("C3 FPS 0344 PASS: 30, 60, 90, unlimited, legacy preference preserved")\n\tprint("C3 V034 ONLINE PASS'),
+          ])
+          print("C3 v0.34.4 FPS menu updated")
+          PY
       - name: Install pinned Godot
         run: |
           set -euo pipefail
@@ -83,6 +115,7 @@ jobs:
           timeout 120 godot --headless --path game res://integration-tests/preview_test.tscn 2>&1 | tee diagnostics/test.log
           grep -F "C3 V034 ONLINE PASS" diagnostics/test.log
           grep -F "C3 DISPLAY 0343 PASS" diagnostics/test.log
+          grep -F "C3 FPS 0344 PASS" diagnostics/test.log
           if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/*.log; then exit 1; fi
       - name: Export standalone web preview
         run: |
@@ -90,7 +123,7 @@ jobs:
           mkdir -p web-preview
           godot --headless --path game --export-release Web "$PWD/web-preview/index.html" 2>&1 | tee diagnostics/export.log
           for f in index.html index.js index.wasm index.pck; do test -s "web-preview/$f"; done
-          printf '%s\n' "v0.34.3 fullscreen and ping $GITHUB_SHA" > web-preview/build-info.txt
+          printf '%s\n' "v0.34.4 FPS limits $GITHUB_SHA" > web-preview/build-info.txt
           if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/export.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
