@@ -1,0 +1,59 @@
+name: Project C3 v0.34 integration preview
+on:
+  push:
+    branches: [v034-integration]
+    paths:
+      - 'ProjectC3_v034_Integration_Preview.zip'
+      - '.github/workflows/v034-integration.yml'
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack complete v0.33-based source
+        run: |
+          set -euo pipefail
+          unzip -q ProjectC3_v034_Integration_Preview.zip -d game
+          test -f game/project.godot
+          test -f game/entry/online_preview.gd
+          python3 game/migration/test_migration.py ProjectC3_v034_Integration_Preview.zip
+      - name: Install pinned Godot
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl -fL --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          cp -a /tmp/templates/templates/. "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+      - name: Import, compile, test
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostics
+          godot --headless --path game --editor --import 2>&1 | tee diagnostics/import.log
+          godot --headless --path game --check-only --script res://entry/online_preview.gd 2>&1 | tee diagnostics/adapter.log
+          godot --headless --path game --check-only --script res://entry/lobby.gd 2>&1 | tee diagnostics/lobby.log
+          godot --headless --path game --check-only --script res://ford/world.gd 2>&1 | tee diagnostics/world.log
+          timeout 120 godot --headless --path game --script res://integration-tests/preview_test.gd 2>&1 | tee diagnostics/test.log
+          grep -F "C3 V034 PREVIEW PASS" diagnostics/test.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/*.log; then exit 1; fi
+      - name: Export standalone web preview
+        run: |
+          set -euo pipefail
+          mkdir -p web-preview
+          godot --headless --path game --export-release Web "$PWD/web-preview/index.html" 2>&1 | tee diagnostics/export.log
+          for f in index.html index.js index.wasm index.pck; do test -s "web-preview/$f"; done
+          if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/export.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v034-diagnostics
+          path: diagnostics/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v034-web-preview
+          path: web-preview/
