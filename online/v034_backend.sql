@@ -26,17 +26,17 @@ declare
  cid uuid; target uuid; n text; r text; d text; appearance jsonb; sl int; st jsonb; k text; val int;
  lease_id uuid; grp uuid; result jsonb; px real; pz real; ph real; amt bigint;
 begin
- if uid is null or not c3_private.c3_alpha_allowed() then raise exception 'Account access unavailable'; end if;
+ if uid is null or not coalesce(c3_private.c3_alpha_allowed(),false) then raise exception 'Account access unavailable'; end if;
  if jsonb_typeof(p_payload) is distinct from 'object' or octet_length(p_payload::text)>240000 then raise exception 'Invalid request';end if;
  if p_action='list' then
   return coalesce((select jsonb_agg(to_jsonb(h)-'owner_id'-'lease' order by h.slot) from c3_private.c3_v034_heroes h where h.owner_id=uid and h.retired_at is null),'[]'::jsonb);
  end if;
  if p_action='gm_list' then
-  if not c3_private.c3_is_gm() then raise exception 'Forbidden';end if;
+  if not coalesce(c3_private.c3_is_gm(),false) then raise exception 'Forbidden';end if;
   return coalesce((select jsonb_agg(to_jsonb(h)-'owner_id'-'lease'-'state') from (select * from c3_private.c3_v034_heroes order by updated_at desc limit 200) h),'[]'::jsonb);
  end if;
  if p_action='gm_audit' then
-  if not c3_private.c3_is_gm() then raise exception 'Forbidden';end if;
+  if not coalesce(c3_private.c3_is_gm(),false) then raise exception 'Forbidden';end if;
   return coalesce((select jsonb_agg(to_jsonb(a)) from (select * from c3_private.c3_v034_audit order by id desc limit 100) a),'[]'::jsonb);
  end if;
  if p_action='create' or p_action='edit' then
@@ -44,7 +44,7 @@ begin
   if n is null or n !~ '^[[:alnum:]_-]{3,20}$' or jsonb_typeof(appearance) is distinct from 'object' then raise exception 'Invalid name or appearance';end if;
   foreach k in array array['sex','face','hair','color','skin'] loop
    val:=(appearance->>k)::int;
-   if val is null or val<0 or val>case when k='sex' then 1 else 3 end then raise exception 'Invalid appearance';end if;
+   if val is null or val<0 or val>(case when k='sex' then 1 else 3 end) then raise exception 'Invalid appearance';end if;
   end loop;
   if p_action='create' then
    r:=p_payload->>'race';d:=p_payload->>'discipline';sl:=(p_payload->>'slot')::int;
@@ -56,7 +56,7 @@ begin
  end if;
  cid:=(p_payload->>'id')::uuid;
  if left(p_action,3)='gm_' then
-  if not c3_private.c3_is_gm() then raise exception 'Forbidden';end if;
+  if not coalesce(c3_private.c3_is_gm(),false) then raise exception 'Forbidden';end if;
   select * into c from c3_private.c3_v034_heroes where id=cid for update;
   if not found then raise exception 'Unknown hero';end if;
   if p_action='gm_ban' then
@@ -105,7 +105,7 @@ begin
  if lease_id is null or c.lease is distinct from lease_id then raise exception 'Session expired';end if;
  if p_action='leave' then
   update c3_private.c3_v034_heroes set lease=null,seen_at=null,party=null where id=cid;
-  delete from c3_private.c3_v034_invites where target=cid or inviter=cid;
+  delete from c3_private.c3_v034_invites i where i.target=cid or i.inviter=cid;
   return jsonb_build_object('ok',true);
  elsif p_action='save' then
   if (p_payload->>'revision')::bigint is distinct from c.revision then raise exception 'Save conflict';end if;
@@ -137,14 +137,14 @@ begin
    'invite',(select jsonb_build_object('name',h.name,'id',i.inviter) from c3_private.c3_v034_invites i join c3_private.c3_v034_heroes h on h.id=i.inviter where i.target=cid and i.until_at>now() and h.seen_at>now()-interval '30 seconds' and not h.banned));
  elsif p_action='party_invite' then
   target:=(p_payload->>'target')::uuid;
-  if target=cid then raise exception 'Cannot invite yourself';end if;
+  if target is null or target=cid then raise exception 'Cannot invite yourself';end if;
   -- Serialize group writes globally (small closed alpha).
   if not pg_try_advisory_xact_lock(34001) then raise exception 'Retry party action';end if;
   select * into other from c3_private.c3_v034_heroes where id=target and retired_at is null and not banned and seen_at>now()-interval '15 seconds';
   if not found or other.party is not null then raise exception 'Player unavailable';end if;
   grp:=coalesce(c.party,gen_random_uuid());
   update c3_private.c3_v034_heroes set party=grp where id=cid;
-  insert into c3_private.c3_v034_invites(target,inviter,party,until_at) values(target,cid,grp,now()+interval '60 seconds') on conflict(target) do update set inviter=excluded.inviter,party=excluded.party,until_at=excluded.until_at;
+  insert into c3_private.c3_v034_invites(target,inviter,party,until_at) values(target,cid,grp,now()+interval '60 seconds') on conflict on constraint c3_v034_invites_pkey do update set inviter=excluded.inviter,party=excluded.party,until_at=excluded.until_at;
   return jsonb_build_object('ok',true);
  elsif p_action='party_accept' then
   if not pg_try_advisory_xact_lock(34001) then raise exception 'Retry party action';end if;
@@ -153,11 +153,11 @@ begin
   if grp is null then raise exception 'Invite expired';end if;
   if (select count(*) from c3_private.c3_v034_heroes where party=grp and seen_at>now()-interval '30 seconds')>=5 then raise exception 'Party full';end if;
   update c3_private.c3_v034_heroes set party=grp where id=cid;
-  delete from c3_private.c3_v034_invites where target=cid;
+  delete from c3_private.c3_v034_invites i where i.target=cid;
   return jsonb_build_object('ok',true);
  elsif p_action='party_leave' then
   update c3_private.c3_v034_heroes set party=null where id=cid;
-  delete from c3_private.c3_v034_invites where target=cid or inviter=cid;
+  delete from c3_private.c3_v034_invites i where i.target=cid or i.inviter=cid;
   return jsonb_build_object('ok',true);
  else raise exception 'Unknown action';end if;
 end $$;
