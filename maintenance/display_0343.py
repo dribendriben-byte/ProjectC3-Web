@@ -79,7 +79,7 @@ func layout_game_edges()->void:
 	stick.position=Vector2(0,308+y)
 	log_plate.position=(Vector2(143,485) if phone else Vector2(145,430-(row_count-1)*60))+Vector2(x*.5,y)
 	target_plate.position=(Vector2(148,447) if phone else Vector2(704,428-(row_count-1)*60))+Vector2(0 if phone else x,y)
-	gateway.position=(Vector2(584,432) if phone else Vector2(884,373-(row_count-1)*60))+Vector2(x if phone else x,y)
+	gateway.position=(Vector2(584,432) if phone else Vector2(884,373-(row_count-1)*60))+Vector2(x,y)
 	row_key.position=(Vector2(617,488) if phone else Vector2(885,478))+Vector2(x,y)
 
 func resize_hud()->void:
@@ -136,6 +136,6 @@ p.write_text(s,encoding="utf-8")
 p=root/"integration-tests/preview_test.gd";s=p.read_text(encoding="utf-8")
 # This test is later converted to Node by the existing build workflow.
 assert 'print("C3 V034 ONLINE PASS' in s
-s=s.replace('\tprint("C3 V034 ONLINE PASS','\tif ProjectSettings.get_setting("display/window/stretch/aspect")!="expand":\n\t\tfail("Viewport does not expand");return\n\tprint("C3 DISPLAY 0343 PASS: expanded logical viewport")\n\tprint("C3 V034 ONLINE PASS',1)
+s=s.replace('\tprint("C3 V034 ONLINE PASS','\tif ProjectSettings.get_setting("display/window/stretch/aspect")!="expand":\n\t\tfail("Viewport does not expand");return\n\tvar hud:=preload("res://field/hud.gd").new()\n\tget_tree().root.add_child(hud)\n\thud.phone=true\n\thud.viewport_extra=Vector2(320,0)\n\thud.layout_game_edges()\n\tif hud.slots[0].position.x<1100 or hud.stick.position.x!=0:\n\t\tfail("Wide phone HUD edges incorrect");return\n\thud.server_online=true\n\thud.server_ping_ms=87\n\tif hud.ping_text()!="Пинг 87 мс":\n\t\tfail("Measured ping readout incorrect");return\n\thud.phone=false\n\thud.layout_game_edges()\n\tif not is_equal_approx(hud.slots[0].position.x,307):\n\t\tfail("Desktop hotbar centering incorrect");return\n\thud.free()\n\tprint("C3 DISPLAY 0343 PASS: viewport, wide mobile HUD, desktop bar and ping readout")\n\tprint("C3 V034 ONLINE PASS',1)
 p.write_text(s,encoding="utf-8")
 print("C3 0343 display and network timing applied")
