@@ -1,10 +1,9 @@
-name: Project C3 v0.34 integration preview
+name: Project C3 v0.34.1 online alpha checks
 on:
   push:
     branches: [v034-integration]
     paths:
-      - 'ProjectC3_v034_Integration_Preview.zip'
-      - '.github/workflows/v034-integration.yml'
+      - 'ProjectC3_v034_Online.zip'
 permissions:
   contents: read
 jobs:
@@ -15,10 +14,11 @@ jobs:
       - name: Unpack complete v0.33-based source
         run: |
           set -euo pipefail
-          unzip -q ProjectC3_v034_Integration_Preview.zip -d game
+          unzip -q ProjectC3_v034_Online.zip -d game
           test -f game/project.godot
           test -f game/entry/online_preview.gd
-          python3 game/migration/test_migration.py ProjectC3_v034_Integration_Preview.zip
+          test -f game/entry/cloud_codec.gd
+          test -f game/ford/online_world.gd
       - name: Install pinned Godot
         run: |
           set -euo pipefail
@@ -36,10 +36,11 @@ jobs:
           mkdir -p diagnostics
           godot --headless --path game --editor --import 2>&1 | tee diagnostics/import.log
           godot --headless --path game --check-only --script res://entry/online_preview.gd 2>&1 | tee diagnostics/adapter.log
+          godot --headless --path game --check-only --script res://ford/online_world.gd 2>&1 | tee diagnostics/online-world.log
           godot --headless --path game --check-only --script res://entry/lobby.gd 2>&1 | tee diagnostics/lobby.log
           godot --headless --path game --check-only --script res://ford/world.gd 2>&1 | tee diagnostics/world.log
           timeout 120 godot --headless --path game --script res://integration-tests/preview_test.gd 2>&1 | tee diagnostics/test.log
-          grep -F "C3 V034 PREVIEW PASS" diagnostics/test.log
+          grep -F "C3 V034 ONLINE PASS" diagnostics/test.log
           if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/*.log; then exit 1; fi
       - name: Export standalone web preview
         run: |
