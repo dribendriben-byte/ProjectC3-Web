@@ -4,13 +4,19 @@ on:
     branches: [v034-integration]
     paths:
       - 'ProjectC3_v034_Online.zip'
+      - '.github/workflows/v034-integration.yml'
 permissions:
   contents: read
+  statuses: write
 jobs:
   compile:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Report build running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=c3/v034 -f description="Compiling new online client" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
       - name: Unpack complete v0.33-based source
         run: |
           set -euo pipefail
@@ -19,6 +25,21 @@ jobs:
           test -f game/entry/online_preview.gd
           test -f game/entry/cloud_codec.gd
           test -f game/ford/online_world.gd
+      - name: Fix Godot native RPC naming collision
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          expected = {"entry/online_preview.gd": 6, "entry/lobby.gd": 4}
+          for name, count in expected.items():
+              path = Path("game") / name
+              source = path.read_text(encoding="utf-8")
+              result, actual = re.subn(r"\brpc\s*\(", "server_rpc(", source)
+              if actual != count:
+                  raise RuntimeError(f"{name}: expected {count} RPC references, found {actual}")
+              path.write_text(result, encoding="utf-8")
+          print("C3 v034: renamed all ten native RPC collisions")
+          PY
       - name: Install pinned Godot
         run: |
           set -euo pipefail
@@ -58,3 +79,12 @@ jobs:
         with:
           name: v034-web-preview
           path: web-preview/
+      - name: Report build result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          state=failure
+          if [ "$JOB_STATUS" = success ]; then state=success; fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/v034 -f description="v0.34 browser export checks" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
