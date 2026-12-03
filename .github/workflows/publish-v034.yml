@@ -1,4 +1,4 @@
-name: Publish tested v0.34 online alpha
+name: Publish tested v0.34.2 network hotfix
 on:
   push:
     branches: [main]
@@ -29,17 +29,28 @@ jobs:
           set -euo pipefail
           # Retain every file from the last successful legacy deployment.
           gh run download 47048871797 -R "$GITHUB_REPOSITORY" -n c3-complete-site-0212 -D site
-          # Only promote the web artifact that passed the actual project-scene tests.
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47078065954" --jq '.conclusion' | grep -x success
-          gh run download 47078065954 -R "$GITHUB_REPOSITORY" -n v034-web-preview -D candidate
+          # Resolve only the pinned hotfix commit; do not promote an unrelated run.
+          expected="54f7593079206ecadda1c85a9e2a133d33c15ccd"
+          run=""
+          for i in $(seq 1 24); do
+            run="$(gh run list -R "$GITHUB_REPOSITORY" --branch v034-integration --commit "$expected" --event push --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -n "$run" ]; then break; fi
+            sleep 5
+          done
+          test -n "$run"
+          timeout 420 gh run watch "$run" -R "$GITHUB_REPOSITORY" --exit-status --interval 5
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion' | grep -x success
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_sha' | grep -Fx "$expected"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n v034-web-preview -D candidate
+          grep -F "$expected" candidate/build-info.txt
           for f in index.html index.js index.wasm index.pck; do test -s "candidate/$f"; done
           test -s site/index.html
           test -s site/alpha/index.html
           test -s site/slots-test/index.html
-          mkdir -p site/v034
+          mkdir -p site/v034 site/v0342
           cp -a candidate/. site/v034/
+          cp -a candidate/. site/v0342/
           touch site/.nojekyll
-          printf '%s\n' 'v0.34.1 • tested run 47078065954 • d8d4842b23d0a47de4de7af92626e6058bce5684' > site/v034/build-info.txt
           echo "Added /v034/; original root, alpha and slots-test retained." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -75,6 +86,6 @@ jobs:
           description="Publication failed; inspect logs"
           if [ "$ASSEMBLE" = success ] && [ "$DEPLOY" = success ]; then
             state=success
-            description="v0.34 published at /v034/"
+            description="v0.34.2 published at /v0342/"
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/publish-v034 -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
