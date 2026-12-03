@@ -78,7 +78,18 @@ edit('  async function refresh(){', '''  // Character identity is fixed for the 
   }
   function renderOffline(){renderSlots(offlineRows,readOffline(),"offline");}
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отмена";cancel.onclick=closeSlotForm;by("c3character").append(cancel);
-  play.textContent="Старый офлайн-режим · прежние сохранения";
+  // Keep the engine's existing launch button as an internal trigger only.
+  // The player must enter through an explicit online or new offline slot.
+  play.hidden=true;
+  play.style.setProperty("display","none","important");
+  play.setAttribute("aria-hidden","true");
+  play.tabIndex=-1;
+  play.addEventListener("click",event=>{
+    if((active&&character?.id)||offlineRow?.id)return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    msg("Выбери персонажа в одном из слотов.");
+  },true);
   async function refresh(){''')
 edit('    character=null;if(!session)return;', '''    if(active||offlineRow)return;\n    character=null;onlineAllowed=false;slotBox.hidden=true;closeSlotForm();
     offlineAccount=session?.user?.id||"device";renderOffline();
