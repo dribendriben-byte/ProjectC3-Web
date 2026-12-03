@@ -1,0 +1,219 @@
+name: Project C3 v0.34.2 browser network hotfix
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fix-v034-transport.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  statuses: write
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d8d4842b23d0a47de4de7af92626e6058bce5684
+          persist-credentials: false
+      - name: Report build running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=c3/v034-transport -f description="Compiling new online client" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+      - name: Unpack complete v0.33-based source
+        run: |
+          set -euo pipefail
+          unzip -q ProjectC3_v034_Online.zip -d game
+          test -f game/project.godot
+          test -f game/entry/online_preview.gd
+          test -f game/entry/cloud_codec.gd
+          test -f game/ford/online_world.gd
+      - name: Fix Godot native RPC naming collision
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          expected = {"entry/online_preview.gd": 6, "entry/lobby.gd": 4}
+          for name, count in expected.items():
+              path = Path("game") / name
+              source = path.read_text(encoding="utf-8")
+              result, actual = re.subn(r"\brpc\s*\(", "server_rpc(", source)
+              if actual != count:
+                  raise RuntimeError(f"{name}: expected {count} RPC references, found {actual}")
+              path.write_text(result, encoding="utf-8")
+          print("C3 v034: renamed all ten native RPC collisions")
+          PY
+      - name: Install browser transport hotfix
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("game/entry/online_preview.gd")
+          s=p.read_text(encoding="utf-8")
+          anchor='\tvar request:=HTTPRequest.new()\n'
+          assert s.count(anchor)==1
+          s=s.replace(anchor,'\tif OS.has_feature("web"):\n\t\treturn await browser_transport(path,body,authorized)\n'+anchor,1)
+          s+='''
+          # Browser fetch consumes the decoded response body, independently of native
+          # HTTPRequest's byte-count/compression bookkeeping in HTML5.
+          func browser_transport(path:String,body:Dictionary,authorized:bool)->Dictionary:
+          	var headers:Dictionary={"apikey":PUBLIC_KEY,"Content-Type":"application/json"}
+          	if authorized:headers["Authorization"]="Bearer "+token
+          	var expression:String="""(()=>{
+          		const job={done:false,result:""};
+          		const controller=new AbortController();
+          		const timeout=setTimeout(()=>controller.abort(),20000);
+          		fetch(%s,{method:"POST",headers:%s,body:%s,cache:"no-store",credentials:"omit",signal:controller.signal})
+          		.then(async response=>{
+          			const raw=await response.text();
+          			let data=null;
+          			try{data=JSON.parse(raw);}catch(_){ }
+          			job.result=JSON.stringify({status:response.status,data:data,valid:data!==null||raw.trim()==="null"});
+          		})
+          		.catch(error=>{job.result=JSON.stringify({network:String(error.name||"NetworkError")});})
+          		.finally(()=>{clearTimeout(timeout);job.done=true;});
+          		return job;
+          	})()""" % [JSON.stringify(URL+path),JSON.stringify(headers),JSON.stringify(JSON.stringify(body))]
+          	var job=JavaScriptBridge.eval(expression,true)
+          	if job==null:return {"error":"Браузер не смог запустить сетевой запрос."}
+          	var deadline:=Time.get_ticks_msec()+25000
+          	while not bool(job.done):
+          		if Time.get_ticks_msec()>deadline:return {"error":"Сервер не ответил за 25 секунд."}
+          		await get_tree().process_frame
+          	var reply:Variant=JSON.parse_string(str(job.result))
+          	if not reply is Dictionary:return {"error":"Некорректный ответ браузера."}
+          	if reply.has("network"):
+          		return {"error":"Ошибка браузерного соединения: "+str(reply.network)}
+          	var code:int=int(reply.get("status",0))
+          	var data:Variant=reply.get("data")
+          	if code<200 or code>=300:
+          		var message:String=str(data.get("message",data.get("msg",data.get("error_description","HTTP %d"%code)))) if data is Dictionary else "HTTP %d"%code
+          		if code==409:return {"error":"Конфликт данных: слот или имя уже заняты. Обнови список персонажей.","status":code}
+          		return {"error":message,"status":code}
+          	if not bool(reply.get("valid",false)):return {"error":"Сервер вернул некорректный JSON (HTTP %d)."%code}
+          	return {"data":data}
+          '''
+          p.write_text(s,encoding="utf-8")
+          # Avoid a stale roster if a character creation reached the database but the
+          # response was lost. Never retry a mutation automatically.
+          p=Path("game/entry/lobby.gd")
+          s=p.read_text(encoding="utf-8")
+          a='\tvar result:Dictionary=await OnlinePreview.server_rpc("create" if online_edit.is_empty() else "edit",args)\n\t online_pending=false'
+          # The exact existing block is verified separately in build.
+          old='\tvar result:Dictionary=await OnlinePreview.server_rpc("create" if online_edit.is_empty() else "edit",args)\n\tonline_pending=false'
+          assert s.count(old)==1
+          s=s.replace(old,old.replace('\n\tonline_pending=false','\n\tif result.has("error"):\n\t\tvar fresh:Dictionary=await OnlinePreview.refresh()\n\t\tif not fresh.has("error"):\n\t\t\tfor row in OnlinePreview.rows:\n\t\t\t\tif int(row.get("slot",0))==int(args.slot) and str(row.get("name",""))==str(args.name):\n\t\t\t\t\tonline_pending=false\n\t\t\t\t\tonline_roster()\n\t\t\t\t\treturn\n\tonline_pending=false'),1)
+          p.write_text(s,encoding="utf-8")
+          p=Path("game/project.godot")
+          s=p.read_text().replace('0.34.1-online-alpha','0.34.2-online-alpha')
+          p.write_text(s)
+          print("C3 v034.2 browser fetch transport and roster recovery installed")
+          
+          PY
+      - name: Install pinned Godot
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl -fL --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          cp -a /tmp/templates/templates/. "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+      - name: Import, compile, test
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostics
+          godot --headless --path game --editor --import 2>&1 | tee diagnostics/import.log
+          # Standalone --check-only --script does not initialize project autoloads.
+          # Exercise the actual project scene and run the regression test as a scene.
+          timeout 90 godot --headless --path game --quit-after 60 2>&1 | tee diagnostics/lobby.log
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("game/integration-tests/preview_test.gd")
+          s=p.read_text(encoding="utf-8")
+          assert s.startswith("extends SceneTree\n")
+          s=s.replace("extends SceneTree\n","extends Node\n",1)
+          s=s.replace("func _initialize()->void:","func _ready()->void:",1)
+          s=s.replace("quit(1)","get_tree().quit(1)").replace("quit(0)","get_tree().quit(0)")
+          # Load the actual world resource with autoloads registered, not a detached script.
+          s=s.replace("func check()->void:","func check()->void:\n\tif load(\"res://ford/ford.tscn\")==null:\n\t\tfail(\"World scene cannot load\");return",1)
+          p.write_text(s,encoding="utf-8")
+          p.with_suffix(".tscn").write_text('[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://integration-tests/preview_test.gd" id="1"]\n\n[node name="OnlineRegression" type="Node"]\nscript = ExtResource("1")\n',encoding="utf-8")
+          PY
+          timeout 120 godot --headless --path game res://integration-tests/preview_test.tscn 2>&1 | tee diagnostics/test.log
+          grep -F "C3 V034 ONLINE PASS" diagnostics/test.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/*.log; then exit 1; fi
+      - name: Export standalone web preview
+        run: |
+          set -euo pipefail
+          mkdir -p web-preview
+          godot --headless --path game --export-release Web "$PWD/web-preview/index.html" 2>&1 | tee diagnostics/export.log
+          for f in index.html index.js index.wasm index.pck; do test -s "web-preview/$f"; done
+          if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/export.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v034-diagnostics
+          path: diagnostics/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v034-web-0342
+          path: web-preview/
+      - name: Preserve all published versions and install tested hotfix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 47078501279 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
+          for p in index.html alpha/index.html slots-test/index.html v034/index.html; do test -s "site/$p"; done
+          rm -rf site/v034
+          mkdir -p site/v034 site/v0342
+          cp -a web-preview/. site/v034/
+          cp -a web-preview/. site/v0342/
+          printf '%s\n' 'v0.34.2 browser network hotfix' > site/v034/build-info.txt
+          cp site/v034/build-info.txt site/v0342/build-info.txt
+          touch site/.nojekyll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c3-complete-site-v0342
+          path: site/
+          include-hidden-files: true
+          retention-days: 30
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+  deploy:
+    needs: compile
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+  report:
+    if: always()
+    needs: [compile, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report publication result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPILE: ${{ needs.compile.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+        run: |
+          state=failure
+          description="Hotfix build or publication failed"
+          if [ "$COMPILE" = success ] && [ "$DEPLOY" = success ]; then
+            state=success
+            description="v0.34.2 published"
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/v034-transport -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
