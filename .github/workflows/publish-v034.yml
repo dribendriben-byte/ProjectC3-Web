@@ -1,4 +1,4 @@
-name: Publish tested v0.34.2 network hotfix
+name: Publish tested v0.34.3 fullscreen and ping
 on:
   push:
     branches: [main]
@@ -28,9 +28,9 @@ jobs:
         run: |
           set -euo pipefail
           # Retain every file from the last successful legacy deployment.
-          gh run download 47048871797 -R "$GITHUB_REPOSITORY" -n c3-complete-site-0212 -D site
+          gh run download 47125837392 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
           # Resolve only the pinned hotfix commit; do not promote an unrelated run.
-          expected="54f7593079206ecadda1c85a9e2a133d33c15ccd"
+          expected="ebc725181eed68d3117ba9e5afcc537336c83802"
           run=""
           for i in $(seq 1 24); do
             run="$(gh run list -R "$GITHUB_REPOSITORY" --branch v034-integration --commit "$expected" --event push --json databaseId --jq '.[0].databaseId // empty')"
@@ -47,11 +47,11 @@ jobs:
           test -s site/index.html
           test -s site/alpha/index.html
           test -s site/slots-test/index.html
-          mkdir -p site/v034 site/v0342
-          cp -a candidate/. site/v034/
-          cp -a candidate/. site/v0342/
+          test -s site/v0342/index.html
+          mkdir -p site/v0343
+          cp -a candidate/. site/v0343/
           touch site/.nojekyll
-          echo "Added /v034/; original root, alpha and slots-test retained." >> "$GITHUB_STEP_SUMMARY"
+          echo "Added /v0343/; original online and legacy routes retained." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: c3-complete-site-v034
@@ -86,6 +86,6 @@ jobs:
           description="Publication failed; inspect logs"
           if [ "$ASSEMBLE" = success ] && [ "$DEPLOY" = success ]; then
             state=success
-            description="v0.34.2 published at /v0342/"
+            description="v0.34.3 published at /v0343/"
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/publish-v034 -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
