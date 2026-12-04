@@ -1,4 +1,4 @@
-name: Publish tested v0.34.4 FPS limits
+name: Publish tested v0.34.5 multiplayer
 on:
   push:
     branches: [main]
@@ -28,9 +28,9 @@ jobs:
         run: |
           set -euo pipefail
           # Retain every file from the last successful legacy deployment.
-          gh run download 47130168031 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
+          gh run download 47133374600 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
           # Resolve only the pinned hotfix commit; do not promote an unrelated run.
-          expected="b3f8872a4e6915dca6287310a196712d0de7456d"
+          expected="ae0868880a3e0c9ebd442f641632d53c7600b63e"
           run=""
           for i in $(seq 1 24); do
             run="$(gh run list -R "$GITHUB_REPOSITORY" --branch v034-integration --commit "$expected" --event push --json databaseId --jq '.[0].databaseId // empty')"
@@ -49,10 +49,11 @@ jobs:
           test -s site/slots-test/index.html
           test -s site/v0342/index.html
           test -s site/v0343/index.html
-          mkdir -p site/v0344
-          cp -a candidate/. site/v0344/
+          test -s site/v0344/index.html
+          mkdir -p site/v0345
+          cp -a candidate/. site/v0345/
           touch site/.nojekyll
-          echo "Added /v0344/; original online and legacy routes retained." >> "$GITHUB_STEP_SUMMARY"
+          echo "Added /v0345/; original online and legacy routes retained." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: c3-complete-site-v034
@@ -87,6 +88,6 @@ jobs:
           description="Publication failed; inspect logs"
           if [ "$ASSEMBLE" = success ] && [ "$DEPLOY" = success ]; then
             state=success
-            description="v0.34.4 published at /v0344/"
+            description="v0.34.5 published at /v0345/"
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/publish-v034 -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
