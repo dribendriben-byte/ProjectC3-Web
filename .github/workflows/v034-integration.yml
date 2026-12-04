@@ -1,4 +1,4 @@
-name: Project C3 v0.34.7 eastern lands update
+name: Project C3 v0.34.8 career skills update
 on:
   push:
     branches: [v034-integration]
@@ -10,6 +10,7 @@ on:
       - 'maintenance/multiplayer_0345.py'
       - 'maintenance/performance_0346.py'
       - 'maintenance/eastern_0347.py'
+      - 'maintenance/classes_0348.py'
 permissions:
   contents: read
   statuses: write
@@ -96,6 +97,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 maintenance/eastern_0347.py game
+      - name: Apply career skills and passive progression
+        run: |
+          set -euo pipefail
+          python3 maintenance/classes_0348.py game
       - name: Install pinned Godot
         run: |
           set -euo pipefail
@@ -135,6 +140,7 @@ jobs:
           grep -F "C3 MULTIPLAYER 0345 PASS" diagnostics/test.log
           grep -F "C3 PERF 0346 PASS" diagnostics/test.log
           grep -F "C3 EAST 0347 PASS" diagnostics/test.log
+          grep -F "C3 CAREERS 0348 PASS" diagnostics/test.log
           if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/*.log; then exit 1; fi
       - name: Export standalone web preview
         run: |
@@ -142,7 +148,7 @@ jobs:
           mkdir -p web-preview
           godot --headless --path game --export-release Web "$PWD/web-preview/index.html" 2>&1 | tee diagnostics/export.log
           for f in index.html index.js index.wasm index.pck; do test -s "web-preview/$f"; done
-          printf '%s\n' "v0.34.7 eastern lands $GITHUB_SHA" > web-preview/build-info.txt
+          printf '%s\n' "v0.34.8 career skills $GITHUB_SHA" > web-preview/build-info.txt
           if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/export.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
