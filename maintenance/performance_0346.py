@@ -98,7 +98,7 @@ func animate(dt:float,actor:Vector2) -> void:
 		decorative_elapsed=0.0
 		for i in ROLES.size():
 			var n:Node3D=people[ROLES[i]]
-			var delta:=actor-PLACES[ROLES[i]]
+			var delta:Vector2=actor-PLACES[ROLES[i]]
 			var d2:=delta.length_squared()
 			if d2>576:continue
 			Folk.walk(n,0,0,0,time+i)
