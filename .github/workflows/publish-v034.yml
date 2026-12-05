@@ -1,4 +1,4 @@
-name: Publish tested v0.34.9 spoil and craft
+name: Publish tested v0.35.0 equipment and enchant
 on:
   push:
     branches: [main]
@@ -28,9 +28,9 @@ jobs:
         run: |
           set -euo pipefail
           # Retain every file from the last successful legacy deployment.
-          gh run download 47290464588 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
+          gh run download 47484372660 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
           # Resolve only the pinned hotfix commit; do not promote an unrelated run.
-          expected="18b3c0bf336c0906445efcd58211e33e7920843b"
+          expected="51dd7fd1f5433fddd4d08fa70e9bedb58be3a330"
           run=""
           for i in $(seq 1 24); do
             run="$(gh run list -R "$GITHUB_REPOSITORY" --branch v034-integration --commit "$expected" --event push --json databaseId --jq '.[0].databaseId // empty')"
@@ -54,10 +54,11 @@ jobs:
           test -s site/v0346/index.html
           test -s site/v0347/index.html
           test -s site/v0348/index.html
-          mkdir -p site/v0349
-          cp -a candidate/. site/v0349/
+          test -s site/v0349/index.html
+          mkdir -p site/v0350
+          cp -a candidate/. site/v0350/
           touch site/.nojekyll
-          echo "Added /v0349/; original online and legacy routes retained." >> "$GITHUB_STEP_SUMMARY"
+          echo "Added /v0350/; original online and legacy routes retained." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: c3-complete-site-v034
@@ -92,6 +93,6 @@ jobs:
           description="Publication failed; inspect logs"
           if [ "$ASSEMBLE" = success ] && [ "$DEPLOY" = success ]; then
             state=success
-            description="v0.34.9 published at /v0349/"
+            description="v0.35.0 published at /v0350/"
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/publish-v034 -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
