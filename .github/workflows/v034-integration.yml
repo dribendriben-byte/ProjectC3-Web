@@ -1,0 +1,182 @@
+name: Project C3 v0.35.0 equipment and enchant
+on:
+  push:
+    branches: [v034-integration]
+    paths:
+      - 'ProjectC3_v034_Online.zip'
+      - '.github/workflows/v034-integration.yml'
+      - 'maintenance/web_transport_0342.py'
+      - 'maintenance/display_0343.py'
+      - 'maintenance/multiplayer_0345.py'
+      - 'maintenance/performance_0346.py'
+      - 'maintenance/eastern_0347.py'
+      - 'maintenance/classes_0348.py'
+      - 'maintenance/craft_0349.py'
+      - 'maintenance/equipment_0350.py'
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Report build running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=c3/v034 -f description="Compiling new online client" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+      - name: Unpack complete v0.33-based source
+        run: |
+          set -euo pipefail
+          unzip -q ProjectC3_v034_Online.zip -d game
+          test -f game/project.godot
+          test -f game/entry/online_preview.gd
+          test -f game/entry/cloud_codec.gd
+          test -f game/ford/online_world.gd
+      - name: Fix Godot native RPC naming collision
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          expected = {"entry/online_preview.gd": 6, "entry/lobby.gd": 4}
+          for name, count in expected.items():
+              path = Path("game") / name
+              source = path.read_text(encoding="utf-8")
+              result, actual = re.subn(r"\brpc\s*\(", "server_rpc(", source)
+              if actual != count:
+                  raise RuntimeError(f"{name}: expected {count} RPC references, found {actual}")
+              path.write_text(result, encoding="utf-8")
+          print("C3 v034: renamed all ten native RPC collisions")
+          PY
+      - name: Apply and test web transport hotfix
+        run: |
+          set -euo pipefail
+          python3 maintenance/web_transport_0342.py game
+          node test_browser_transport.cjs
+          python3 maintenance/display_0343.py game
+      - name: Apply four selectable FPS limits
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          def replace(path, changes):
+              p=Path("game")/path
+              s=p.read_text(encoding="utf-8")
+              for a,b in changes:
+                  if s.count(a)!=1:
+                      raise RuntimeError(f"{path}: expected one anchor {a!r}")
+                  s=s.replace(a,b,1)
+              p.write_text(s,encoding="utf-8")
+          # Keep stored index 2 = unlimited; append index 3 = 90 FPS.
+          replace("field/preferences.gd",[
+              ('const CAPS=[30,60,0]', 'const CAPS=[30,60,0,90]\nconst CAP_MENU=[0,1,3,2]'),
+              ('"cap":return clampi(int(cfg.get_value("video",key,1)),0,2)', '"cap":return clampi(int(cfg.get_value("video",key,1)),0,CAPS.size()-1)'),
+          ])
+          replace("field/options_window.gd",[
+              ('choices(row("Ограничение FPS"),["30","60","Без лимита"],P.v(cfg,"cap"),option.bind("cap"))',
+               'choices(row("Ограничение FPS"),["30","60","90","Без лимита"],P.CAP_MENU.find(P.v(cfg,"cap")),func(i):option(P.CAP_MENU[i],"cap"))'),
+          ])
+          replace("project.godot",[
+              ('config/version="0.34.3-display"','config/version="0.34.4-fps"'),
+          ])
+          replace("integration-tests/preview_test.gd",[
+              ('extends SceneTree\n','extends SceneTree\nconst Prefs=preload("res://field/preferences.gd")\n'),
+              ('\tprint("C3 V034 ONLINE PASS',
+               '\tvar config:=ConfigFile.new()\n\tvar saved_cap:=Engine.max_fps\n\tif Prefs.CAPS[Prefs.v(config,"cap")]!=60:\n\t\tfail("Default FPS cap changed");return\n\tfor menu_index in range(4):\n\t\tconfig.set_value("video","cap",Prefs.CAP_MENU[menu_index])\n\t\tEngine.max_fps=Prefs.CAPS[Prefs.v(config,"cap")]\n\t\tif Engine.max_fps!=[30,60,90,0][menu_index]:\n\t\t\tfail("FPS menu selection mismatch");return\n\tconfig.set_value("video","cap",2)\n\tif Prefs.CAPS[Prefs.v(config,"cap")]!=0:\n\t\tfail("Legacy unlimited preference changed");return\n\tEngine.max_fps=saved_cap\n\tprint("C3 FPS 0344 PASS: 30, 60, 90, unlimited, legacy preference preserved")\n\tprint("C3 V034 ONLINE PASS'),
+          ])
+          print("C3 v0.34.4 FPS menu updated")
+          PY
+      - name: Apply multiplayer client update
+        run: |
+          set -euo pipefail
+          python3 maintenance/multiplayer_0345.py game
+      - name: Apply adaptive resolution and performance update
+        run: |
+          set -euo pipefail
+          python3 maintenance/performance_0346.py game
+          node test_browser_transport.cjs
+      - name: Apply eastern lands quests and hunting zones
+        run: |
+          set -euo pipefail
+          python3 maintenance/eastern_0347.py game
+      - name: Apply career skills and passive progression
+        run: |
+          set -euo pipefail
+          python3 maintenance/classes_0348.py game
+      - name: Apply resource, spoil and crafting update
+        run: |
+          set -euo pipefail
+          python3 maintenance/craft_0349.py game
+      - name: Apply graded gear and enchantment update
+        run: |
+          set -euo pipefail
+          python3 maintenance/equipment_0350.py game
+      - name: Install pinned Godot
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          curl -fL --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          cp -a /tmp/templates/templates/. "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+      - name: Import, compile, test
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostics
+          godot --headless --path game --editor --import 2>&1 | tee diagnostics/import.log
+          # Standalone --check-only --script does not initialize project autoloads.
+          # Exercise the actual project scene and run the regression test as a scene.
+          timeout 90 godot --headless --path game --quit-after 60 2>&1 | tee diagnostics/lobby.log
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("game/integration-tests/preview_test.gd")
+          s=p.read_text(encoding="utf-8")
+          assert s.startswith("extends SceneTree\n")
+          s=s.replace("extends SceneTree\n","extends Node\n",1)
+          s=s.replace("func _initialize()->void:","func _ready()->void:",1)
+          s=s.replace("quit(1)","get_tree().quit(1)").replace("quit(0)","get_tree().quit(0)")
+          # Load the actual world resource with autoloads registered, not a detached script.
+          s=s.replace("func check()->void:","func check()->void:\n\tif load(\"res://ford/ford.tscn\")==null:\n\t\tfail(\"World scene cannot load\");return",1)
+          p.write_text(s,encoding="utf-8")
+          p.with_suffix(".tscn").write_text('[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://integration-tests/preview_test.gd" id="1"]\n\n[node name="OnlineRegression" type="Node"]\nscript = ExtResource("1")\n',encoding="utf-8")
+          PY
+          timeout 120 godot --headless --path game res://integration-tests/preview_test.tscn 2>&1 | tee diagnostics/test.log
+          grep -F "C3 V034 ONLINE PASS" diagnostics/test.log
+          grep -F "C3 DISPLAY 0343 PASS" diagnostics/test.log
+          grep -F "C3 FPS 0344 PASS" diagnostics/test.log
+          grep -F "C3 MULTIPLAYER 0345 PASS" diagnostics/test.log
+          grep -F "C3 PERF 0346 PASS" diagnostics/test.log
+          grep -F "C3 EAST 0347 PASS" diagnostics/test.log
+          grep -F "C3 CAREERS 0348 PASS" diagnostics/test.log
+          grep -F "C3 CRAFT 0349 PASS" diagnostics/test.log
+          grep -F "C3 ENCHANT 0350 PASS" diagnostics/test.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/*.log; then exit 1; fi
+      - name: Export standalone web preview
+        run: |
+          set -euo pipefail
+          mkdir -p web-preview
+          godot --headless --path game --export-release Web "$PWD/web-preview/index.html" 2>&1 | tee diagnostics/export.log
+          for f in index.html index.js index.wasm index.pck; do test -s "web-preview/$f"; done
+          printf '%s\n' "v0.35.0 equipment and enchant $GITHUB_SHA" > web-preview/build-info.txt
+          if grep -E "SCRIPT ERROR:|Parse Error:|Compile Error:" diagnostics/export.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v034-diagnostics
+          path: diagnostics/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v034-web-preview
+          path: web-preview/
+      - name: Report build result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          state=failure
+          if [ "$JOB_STATUS" = success ]; then state=success; fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/v034 -f description="v0.34 browser export checks" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
