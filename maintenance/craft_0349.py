@@ -70,11 +70,14 @@ static func craft_specialty(id:String)->String:
  ('\tif kind==3:\n\t\tbag.hide=rng.randi_range(2,4)','''	# Low-rate ordinary material sources keep starter crafting available to all races.
 	var raw:String=str(SPOIL_TABLE[kind][0])
 	if rng.randf()<.12:bag[raw]=int(bag.get(raw,0))+1
+	var secondary:String=str(SPOIL_TABLE[kind][1])
+	if rng.randf()<.05:bag[secondary]=int(bag.get(secondary,0))+1
 	if kind==3:
 		bag.hide=rng.randi_range(2,4)'''),
 ])
 # Preserve legacy crafting semantics and guard all inputs before mutation.
 edit("field/careers.gd",[
+ ('if slot in ["Материал","Расходник"] or level()<int(Loot.FORGE_LEVEL.get(id,1)):return false','if slot in ["Материал","Расходник"] or level()<(1 if id in ["bracer","cuirass"] else int(Loot.FORGE_LEVEL.get(id,1))):return false'),
  ('''func can_craft(id:String)->bool:
 	if not Loot.RECIPES.has(id) or level()<int(Loot.FORGE_LEVEL[id]):return false
 	for material in Loot.RECIPES[id]:
