@@ -30,7 +30,7 @@ jobs:
           # Retain every file from the last successful legacy deployment.
           gh run download 47484372660 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
           # Resolve only the pinned hotfix commit; do not promote an unrelated run.
-          expected="51dd7fd1f5433fddd4d08fa70e9bedb58be3a330"
+          expected="e39a60fd2b9ef500e5408f94eb2b37bd6328e8ed"
           run=""
           for i in $(seq 1 24); do
             run="$(gh run list -R "$GITHUB_REPOSITORY" --branch v034-integration --commit "$expected" --event push --json databaseId --jq '.[0].databaseId // empty')"
