@@ -124,7 +124,7 @@ func enchant_equipped(slot:String,roll:float)->int:
 	var id:String=equipment[slot]
 	var rank:=equipped_rank(slot)
 	take_from_bag(Loot.enchant_scroll(id),1)
-	var ok:=roll<Loot.ENCHANT_CHANCES[rank] or rank<3
+	var ok:bool=roll<float(Loot.ENCHANT_CHANCES[rank]) or rank<3
 	var next:=rank+1 if ok else maxi(0,rank-1)
 	if next>0:equipped_enchants[slot]=next
 	else:equipped_enchants.erase(slot)
