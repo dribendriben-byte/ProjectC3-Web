@@ -1,0 +1,35 @@
+name: v0.35.1 isolated PvP server tests
+on:
+  push:
+    branches: [v034-integration]
+    paths:
+      - 'online/v0351_duel_candidate.sql'
+      - 'online/v0351_duel_test.sql'
+      - '.github/workflows/v0351-duel.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: c3_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run real baseline and isolated duel regression
+        env:
+          PGPASSWORD: test-only
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d c3_test -v ON_ERROR_STOP=1 -f online/v0351_duel_test.sql 2>&1 | tee duel-test.log
+          grep -F "C3 DUEL 0351 PASS" duel-test.log
