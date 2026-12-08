@@ -1,0 +1,3 @@
+# v0.35.3 candidate
+
+Server-only isolated branch. No production migration or web deployment. Existing v0.35.2 RPC is untouched. Shared PvP table retains counters. Test balance: melee 20/30 damage, 3.2m; mage 14/26 damage, 8m; global 1.5s and skill 6s cooldown; -25 karma on successful recovery after defeat. These are temporary alpha values. Equipment, enchantments and learned skills are currently client-writable in the PvE snapshot, so do not trust them for competitive damage. Next: trusted inventory/progression, skill UI and character stats, mixed-version abuse tests, line-of-sight, real two-player testing before deployment.

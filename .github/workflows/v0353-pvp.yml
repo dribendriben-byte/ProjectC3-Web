@@ -1,0 +1,33 @@
+name: v0.35.3 class combat candidate tests
+on:
+  push:
+    branches: [v0353-pvp-combat]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: c3_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test legacy and new PvP server rules
+        env:
+          PGPASSWORD: test-only
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d c3_test -v ON_ERROR_STOP=1 -f online/v0353_pvp_test.sql 2>&1 | tee pvp-test.log
+          grep -F "C3 FIELD PVP 0352 PASS" pvp-test.log
+          grep -F "C3 PVP 0353 PASS" pvp-test.log
