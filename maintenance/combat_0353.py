@@ -39,7 +39,7 @@ func field_skill_selected()->void:
 \tawait request_field("skill",{"target":id})'''),
  ('not action in field_commands(field_state)','not (("strike" if action=="skill" else action) in field_commands(field_state))'),
  ('"Combat lock":"Нельзя выйти из PvP во время боя."','"Skill cooldown":"Навык ещё восстанавливается.","Combat lock":"Нельзя выйти из PvP во время боя."'),
- ('\t\tif action=="strike":','\t\tif action in ["strike","skill"]:'),
+ ('\t\tif action=="strike":\n\t\t\tfield_next_attack=','\t\tif action in ["strike","skill"]:\n\t\t\tfield_next_attack='),
  ('"hit":"Удар: −20 HP."','"hit":"Урон: −%d HP."%int(field_state.get("damage",0))'),
 ])
 edit("integration-tests/preview_test.gd",[
