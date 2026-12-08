@@ -1,4 +1,4 @@
-name: Publish tested v0.35.2 field PvP alpha
+name: Publish tested v0.35.3 class PvP alpha
 on:
   push:
     branches: [main]
@@ -28,19 +28,15 @@ jobs:
         run: |
           set -euo pipefail
           # Retain every file from the last successful legacy deployment.
-          gh run download 47666861626 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
+          gh run download 47994264346 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
           # Resolve only the pinned hotfix commit; do not promote an unrelated run.
-          expected="057c24a22c993567b30a28b07d4346b2c9b9cead"
-          run=""
-          for i in $(seq 1 24); do
-            run="$(gh run list -R "$GITHUB_REPOSITORY" --branch v034-integration --commit "$expected" --event push --json databaseId --jq '.[0].databaseId // empty')"
-            if [ -n "$run" ]; then break; fi
-            sleep 5
+          expected="cb2ff3263d8bbedb4e6f50e33a187bfc765dda73"
+          run="48100501204"
+          server_run="48100501183"
+          for checked in "$run" "$server_run"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$checked" --jq '.conclusion' | grep -x success
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$checked" --jq '.head_sha' | grep -Fx "$expected"
           done
-          test -n "$run"
-          timeout 420 gh run watch "$run" -R "$GITHUB_REPOSITORY" --exit-status --interval 5
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion' | grep -x success
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.head_sha' | grep -Fx "$expected"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n v034-web-preview -D candidate
           grep -F "$expected" candidate/build-info.txt
           for f in index.html index.js index.wasm index.pck; do test -s "candidate/$f"; done
@@ -57,10 +53,12 @@ jobs:
           test -s site/v0349/index.html
           test -s site/v0350/index.html
           test -s site/v0351/index.html
-          mkdir -p site/v0352
-          cp -a candidate/. site/v0352/
+          test -s site/v0352/index.html
+          test ! -e site/v0353
+          mkdir -p site/v0353
+          cp -a candidate/. site/v0353/
           touch site/.nojekyll
-          echo "Added /v0352/; original online and legacy routes retained." >> "$GITHUB_STEP_SUMMARY"
+          echo "Added /v0353/; original online and legacy routes retained." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: c3-complete-site-v034
@@ -95,6 +93,6 @@ jobs:
           description="Publication failed; inspect logs"
           if [ "$ASSEMBLE" = success ] && [ "$DEPLOY" = success ]; then
             state=success
-            description="v0.35.2 published at /v0352/"
+            description="v0.35.3 published at /v0353/"
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/publish-v034 -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
