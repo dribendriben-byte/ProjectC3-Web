@@ -1,4 +1,4 @@
-name: Publish tested v0.35.1 training duels
+name: Publish tested v0.35.2 field PvP alpha
 on:
   push:
     branches: [main]
@@ -28,9 +28,9 @@ jobs:
         run: |
           set -euo pipefail
           # Retain every file from the last successful legacy deployment.
-          gh run download 47622285964 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
+          gh run download 47666861626 -R "$GITHUB_REPOSITORY" -n c3-complete-site-v034 -D site
           # Resolve only the pinned hotfix commit; do not promote an unrelated run.
-          expected="a3fe9e2277489b3a1333a13013aaf1a22b0087f2"
+          expected="057c24a22c993567b30a28b07d4346b2c9b9cead"
           run=""
           for i in $(seq 1 24); do
             run="$(gh run list -R "$GITHUB_REPOSITORY" --branch v034-integration --commit "$expected" --event push --json databaseId --jq '.[0].databaseId // empty')"
@@ -56,10 +56,11 @@ jobs:
           test -s site/v0348/index.html
           test -s site/v0349/index.html
           test -s site/v0350/index.html
-          mkdir -p site/v0351
-          cp -a candidate/. site/v0351/
+          test -s site/v0351/index.html
+          mkdir -p site/v0352
+          cp -a candidate/. site/v0352/
           touch site/.nojekyll
-          echo "Added /v0351/; original online and legacy routes retained." >> "$GITHUB_STEP_SUMMARY"
+          echo "Added /v0352/; original online and legacy routes retained." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: c3-complete-site-v034
@@ -94,6 +95,6 @@ jobs:
           description="Publication failed; inspect logs"
           if [ "$ASSEMBLE" = success ] && [ "$DEPLOY" = success ]; then
             state=success
-            description="v0.35.1 published at /v0351/"
+            description="v0.35.2 published at /v0352/"
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=c3/publish-v034 -f description="$description" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
