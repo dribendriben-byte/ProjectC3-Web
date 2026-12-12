@@ -28,6 +28,7 @@ jobs:
           PGPASSWORD: test-only
         run: |
           set -euo pipefail
-          psql -h 127.0.0.1 -U postgres -d c3_test -v ON_ERROR_STOP=1 -f online/v0354_core_test.sql 2>&1 | tee core-test.log
+          psql -h 127.0.0.1 -U postgres -d c3_test -v ON_ERROR_STOP=1 -f online/v0354_gear_test.sql 2>&1 | tee core-test.log
           grep -F "C3 PVP 0353 PASS" core-test.log
           grep -F "C3 CORE 0354 PASS" core-test.log
+          grep -F "C3 GEAR 0354 PASS" core-test.log

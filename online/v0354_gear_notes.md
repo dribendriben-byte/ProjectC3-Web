@@ -1,0 +1,3 @@
+# v0.35.4 phase 2 — protected equipment candidate
+
+Private per-copy equipment, matching grade/slot scroll balances, server-owned enchant RNG, unique equipped weapon/armor and replay-safe enchant request IDs. One-time test kit: NG class weapon + armor, fighter alternate bow, three matching NG scrolls each. No import of legacy inventory or automatic D/C grants. Server grants for later loot/shop remain to be built. Swapping and enchanting restricted to town outside PvP/duels. Existing PvE state remains independent. Do not deploy until client UI, legacy-version isolation, position validation and real multiplayer tests are ready. Starter kit values and town restrictions are provisional.
