@@ -38,7 +38,7 @@ begin
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
  perform pg_temp.expect_gear_error('equip',a||jsonb_build_object('item',staff),'Item not owned');
  r:=public.c3_v0354_gear('equip',a||jsonb_build_object('item',bow,'grade','C','rank',999));
- if r->'stats'->>'weapon_kind'<>'bow' or r->'stats'->>'weapon_grade'<>'NG' or (r->'stats'->>'range')::int<>10 then raise exception 'Equip projection invalid';end if;
+ if r->'stats'->>'weapon_kind'<>'bow' or r->'stats'->>'weapon_grade'<>'NG' or (r->'stats'->>'range')::numeric<>10 then raise exception 'Equip projection invalid';end if;
  orig:=(r->'stats'->>'p_atk')::int;
  p:=a||jsonb_build_object('item',bow,'request',request_id,'rank',999,'roll',0);
  r:=public.c3_v0354_gear('enchant',p);
