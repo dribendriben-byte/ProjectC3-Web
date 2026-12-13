@@ -26,7 +26,7 @@ func core_gear_rpc(action:String,args:Dictionary={})->Dictionary:
 	return result
 ''')
 edit("ford/online_world.gd",[
- ('"Skill cooldown":"Навык ещё восстанавливается."','"PvP ruleset mismatch":"Заверши PvP в версии, в которой он был включён.","Skill cooldown":"Навык ещё восстанавливается."'),
+ ('"Skill cooldown":"Навык ещё восстанавливается."','"Movement verification":"Проверка перемещения. PvP временно недоступен.","Line of sight blocked":"Цель за препятствием.","PvP ruleset mismatch":"Заверши PvP в версии, в которой он был включён.","Skill cooldown":"Навык ещё восстанавливается."'),
  ('var field_skill:Button','''var field_skill:Button
 var core_stats_label:Label
 var gear_rows:VBoxContainer
