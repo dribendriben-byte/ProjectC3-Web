@@ -1,0 +1,2 @@
+# v0.35.4 phase 3: field PvP compatibility
+Legacy 0.35.2/0.35.3 share the existing legacy pool; 0.35.4 uses a separate ruleset on the same persistent character PvP record. Switching requires a disabled, living character without an active flag or combat lock. Counters and karma are retained. Old public and private field endpoints cannot attack a core participant or bypass its rules. Training duel challenge/accept checks field combat. This is not authoritative position/line-of-sight validation or unified PvE inventory. No live deployment yet.
